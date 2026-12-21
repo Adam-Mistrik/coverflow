@@ -19,7 +19,7 @@ struct ContentView: View {
                 HStack {
                     Spacer()
                     LyricsOverlayView(viewModel: viewModel, progress: viewModel.progress)
-                        .padding(.top, viewModel.isHUDHidden ? 18 : 104)
+                        .padding(.top, viewModel.isHUDHidden ? 18 : 114)
                         .padding(.bottom, 22)
                         .padding(.trailing, 18)
                 }

@@ -123,24 +123,23 @@ struct LyricsOverlayView: View {
         .frame(width: 345)
         .background(
             ZStack {
-                Color.black.opacity(0.76)
-                LinearGradient(
-                    colors: [
-                        palette.primaryColor.opacity(0.28),
-                        palette.secondaryColor.opacity(0.18),
-                        Color.black.opacity(0.86)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+                LiquidGlassSurface(shape: RoundedRectangle(cornerRadius: 20, style: .continuous), tintOpacity: 0.10, shadowRadius: 24)
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                palette.primaryColor.opacity(0.18),
+                                palette.secondaryColor.opacity(0.12),
+                                Color.black.opacity(0.32)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .allowsHitTesting(false)
             }
         )
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.9)
-        )
-        .shadow(color: .black.opacity(0.7), radius: 24, x: -4, y: 10)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
 
