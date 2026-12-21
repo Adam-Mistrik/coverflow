@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Native macOS live GPU blur backing for authentic Liquid Glass capsules.
+/// Native macOS live GPU blur backing used only for transient popovers/panels.
 struct LiquidGlassBlurView: NSViewRepresentable {
     var material: NSVisualEffectView.Material = .hudWindow
     var blendingMode: NSVisualEffectView.BlendingMode = .withinWindow
@@ -22,82 +22,57 @@ struct LiquidGlassBlurView: NSViewRepresentable {
     }
 }
 
-/// Authentic Apple Liquid Glass capsule/rounded-rect surface with real-time blur,
-/// subtle inner specular sheen, and dual-catchlight refractive rim border.
+/// Deep true-black borderless translucent surface for Lyrics & floating panels.
 struct LiquidGlassSurface<S: InsettableShape>: View {
     let shape: S
-    var tintOpacity: Double = 0.10
-    var shadowRadius: CGFloat = 18
+    var tintOpacity: Double = 0.0
+    var shadowRadius: CGFloat = 22
 
     var body: some View {
         ZStack {
             LiquidGlassBlurView(material: .hudWindow, blendingMode: .withinWindow)
                 .clipShape(shape)
 
-            // Soft smooth glass fill (zero white border lines)
             shape
-                .fill(Color.black.opacity(0.28))
-
-            // Subtle ambient top depth gradient
-            shape
-                .fill(
-                    LinearGradient(
-                        stops: [
-                            .init(color: .white.opacity(tintOpacity * 0.65), location: 0.0),
-                            .init(color: .clear, location: 0.45)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
+                .fill(Color.black.opacity(0.84))
         }
-        .shadow(color: .black.opacity(0.42), radius: shadowRadius, y: 8)
+        .shadow(color: .black.opacity(0.85), radius: shadowRadius, y: 10)
     }
 }
 
-/// Minimalist Liquid Glass pill button style (replaces heavy skeuomorphic chrome everywhere).
+/// Clean borderless high-contrast button style for empty states, popovers, and toasts.
 struct ClassicGlossyButtonStyle: ButtonStyle {
     var accent: Bool = false
     var compact: Bool = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: compact ? 12 : 13, weight: .medium))
-            .foregroundStyle(.white.opacity(configuration.isPressed ? 0.72 : 0.94))
-            .padding(.horizontal, compact ? 12 : 16)
-            .padding(.vertical, compact ? 6 : 8)
+            .font(.system(size: compact ? 12 : 13, weight: .semibold))
+            .foregroundStyle(accent ? Color.black : Color.white.opacity(configuration.isPressed ? 0.72 : 1.0))
+            .padding(.horizontal, compact ? 13 : 18)
+            .padding(.vertical, compact ? 6.5 : 8.5)
             .background(
-                ZStack {
-                    if accent {
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color.white.opacity(0.28), Color.white.opacity(0.14)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
-                    } else {
-                        LiquidGlassBlurView(material: .hudWindow, blendingMode: .withinWindow)
-                            .clipShape(Capsule())
-                        Capsule()
-                            .fill(Color.white.opacity(configuration.isPressed ? 0.16 : 0.09))
-                    }
-                }
+                Capsule()
+                    .fill(
+                        accent
+                            ? Color.white.opacity(configuration.isPressed ? 0.82 : 0.98)
+                            : Color.white.opacity(configuration.isPressed ? 0.18 : 0.11)
+                    )
             )
-            .shadow(color: .black.opacity(0.28), radius: 8, y: 3)
             .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
-/// Weightless minimalist icon control with liquid glass hover halo (no heavy frame at rest).
-struct LiquidGlassIconButton: View {
+/// Pure frameless minimalist icon button: bold crisp white symbol floating directly on black,
+/// zero borders, zero background box at rest, delicate hover scale & active indicator dot.
+struct MinimalWhiteIconButton: View {
     let systemName: String
     var hitSize: CGFloat = 36
     var iconSize: CGFloat = 17
     var isPrimary: Bool = false
     var isActive: Bool = false
+    var showActiveDot: Bool = false
     var helpText: String
     let action: () -> Void
 
@@ -106,20 +81,25 @@ struct LiquidGlassIconButton: View {
     var body: some View {
         Button(action: action) {
             ZStack {
-                Circle()
-                    .fill(circleFill)
-                    .opacity(showCircle ? 1.0 : 0.0)
-
                 Image(systemName: systemName)
-                    .font(.system(size: iconSize, weight: isPrimary ? .semibold : .medium))
-                    .foregroundStyle(iconColor)
-                    .symbolRenderingMode(.hierarchical)
+                    .font(.system(size: iconSize, weight: isPrimary ? .bold : .semibold))
+                    .foregroundStyle(Color.white.opacity(iconOpacity))
+                    .shadow(color: .white.opacity(isHovering || isPrimary ? 0.22 : 0.0), radius: isPrimary ? 10 : 6)
                     .offset(x: (isPrimary && systemName == "play.fill") ? 1.5 : 0)
+
+                if showActiveDot {
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: 4, height: 4)
+                        .offset(y: hitSize * 0.42)
+                        .opacity(isActive ? 1.0 : 0.0)
+                        .animation(.easeInOut(duration: 0.18), value: isActive)
+                }
             }
             .frame(width: hitSize, height: hitSize)
-            .contentShape(Circle())
-            .scaleEffect(isHovering ? 1.08 : 1.0)
-            .animation(.spring(response: 0.24, dampingFraction: 0.76), value: isHovering)
+            .contentShape(Rectangle())
+            .scaleEffect(isHovering ? 1.12 : 1.0)
+            .animation(.spring(response: 0.22, dampingFraction: 0.72), value: isHovering)
         }
         .buttonStyle(.plain)
         .onHover { hovering in
@@ -128,49 +108,20 @@ struct LiquidGlassIconButton: View {
         .help(helpText)
     }
 
-    private var showCircle: Bool {
-        isPrimary || isHovering || isActive
-    }
-
-    private var circleFill: LinearGradient {
-        if isPrimary {
-            return LinearGradient(
-                colors: isHovering
-                    ? [Color.white.opacity(0.32), Color.white.opacity(0.16)]
-                    : [Color.white.opacity(0.22), Color.white.opacity(0.09)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        }
-        if isActive {
-            return LinearGradient(
-                colors: [Color.white.opacity(0.22), Color.white.opacity(0.10)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
-        return LinearGradient(
-            colors: [Color.white.opacity(0.16), Color.white.opacity(0.06)],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-    }
-
-    private var iconColor: Color {
-        if isPrimary { return .white }
-        if isActive { return .white }
-        return .white.opacity(isHovering ? 0.98 : 0.78)
+    private var iconOpacity: Double {
+        if isPrimary { return 1.0 }
+        if isActive { return 1.0 }
+        return isHovering ? 1.0 : 0.84
     }
 }
 
-/// Refined Apple Liquid Glass scrubber bar:
-/// Ultra-clean translucent track at rest (5px), smoothly swells to 8px with subtle luminous bead
-/// on hover or drag — zero clunky retro knobs, instant click-to-seek and buttery drag-to-seek.
-struct LiquidGlassScrubber: View {
+/// Borderless, razor-clean pure white scrubber bar floating directly over pitch black:
+/// Crisp pure white progress bar, expands smoothly on hover/drag with pure white bead.
+struct MinimalWhiteScrubber: View {
     var value: Double
     var range: ClosedRange<Double>
-    var restingHeight: CGFloat = 5
-    var activeHeight: CGFloat = 8
+    var restingHeight: CGFloat = 4.5
+    var activeHeight: CGFloat = 7.5
     var disabled: Bool = false
     var onDragChanged: (Double) -> Void
     var onDragEnded: (Double) -> Void
@@ -188,31 +139,22 @@ struct LiquidGlassScrubber: View {
             let fillWidth = max(barHeight, normalized * width)
 
             ZStack(alignment: .leading) {
-                // Translucent glass track channel
+                // Subtle dark-glass track line (no border)
                 Capsule()
-                    .fill(Color.white.opacity(expanded ? 0.22 : 0.14))
+                    .fill(Color.white.opacity(expanded ? 0.24 : 0.16))
                     .frame(height: barHeight)
 
-                // Luminous liquid fill
+                // Bold pure white active progress fill
                 Capsule()
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(expanded ? 0.98 : 0.86),
-                                Color.white.opacity(expanded ? 0.88 : 0.72)
-                            ],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .shadow(color: .white.opacity(isDragging ? 0.45 : 0.16), radius: isDragging ? 7 : 3)
+                    .fill(Color.white)
+                    .shadow(color: .white.opacity(isDragging ? 0.55 : 0.25), radius: isDragging ? 8 : 4)
                     .frame(width: disabled ? 0 : fillWidth, height: barHeight)
 
-                // Subtle glass bead appears cleanly only on hover / drag
+                // Pure white bead on hover / drag
                 if expanded {
                     Circle()
                         .fill(Color.white)
-                        .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                        .shadow(color: .white.opacity(0.45), radius: 5)
                         .frame(width: isDragging ? 14 : 11, height: isDragging ? 14 : 11)
                         .offset(x: max(0, min(width - (isDragging ? 14 : 11), normalized * width - (isDragging ? 7 : 5.5))))
                         .transition(.scale.combined(with: .opacity))
@@ -220,7 +162,7 @@ struct LiquidGlassScrubber: View {
             }
             .frame(height: 20)
             .contentShape(Rectangle())
-            .animation(.spring(response: 0.24, dampingFraction: 0.80), value: expanded)
+            .animation(.spring(response: 0.22, dampingFraction: 0.80), value: expanded)
             .animation(.easeOut(duration: 0.10), value: isDragging)
             .onHover { hovering in
                 isHovering = hovering
@@ -245,7 +187,7 @@ struct LiquidGlassScrubber: View {
     }
 }
 
-/// Isolated playback timeline scrubber observing ONLY `PlaybackProgress` for 120fps stage performance.
+/// Isolated playback timeline scrubber observing ONLY `PlaybackProgress`.
 struct PlaybackTimelineScrubberView: View {
     let progress: PlaybackProgress
     let hasTrack: Bool
@@ -259,13 +201,13 @@ struct PlaybackTimelineScrubberView: View {
         let shownTime = isScrubbing ? scrubPreviewTime : min(progress.currentTime, totalDur)
         let remaining = max(0, totalDur - shownTime)
 
-        HStack(spacing: 10) {
+        HStack(spacing: 11) {
             Text(TimeFormatter.format(shownTime))
-                .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                .foregroundStyle(.white.opacity(hasTrack ? 0.68 : 0.30))
-                .frame(width: 36, alignment: .trailing)
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .foregroundStyle(Color.white.opacity(hasTrack ? 0.95 : 0.34))
+                .frame(width: 38, alignment: .trailing)
 
-            LiquidGlassScrubber(
+            MinimalWhiteScrubber(
                 value: shownTime,
                 range: 0...totalDur,
                 restingHeight: 4.5,
@@ -283,16 +225,15 @@ struct PlaybackTimelineScrubberView: View {
             )
 
             Text("-\(TimeFormatter.format(remaining))")
-                .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                .foregroundStyle(.white.opacity(hasTrack ? 0.68 : 0.30))
-                .frame(width: 40, alignment: .leading)
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .foregroundStyle(Color.white.opacity(hasTrack ? 0.95 : 0.34))
+                .frame(width: 42, alignment: .leading)
         }
     }
 }
 
-/// Minimalist floating Apple Liquid Glass top HUD:
-/// Three weightless translucent floating glass islands over the full-bleed ambient Cover Flow stage —
-/// zero heavy bars, zero harsh borders, larger serene playback controls, expandable smoked-glass search.
+/// Ultra-minimalist, completely frameless top HUD floating directly over true pitch black:
+/// Zero boxes, zero pills, zero borders — only crisp luminous pure-white controls and scrubbers.
 struct UnifiedTopHUDView: View {
     @Bindable var viewModel: CoverFlowViewModel
     var isSearchFocused: FocusState<Bool>.Binding
@@ -304,19 +245,18 @@ struct UnifiedTopHUDView: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 14) {
-            // LEFT FLOATING LIQUID GLASS PILL: Hide · Source · Volume
-            HStack(spacing: 6) {
-                LiquidGlassIconButton(
+        HStack(alignment: .center, spacing: 16) {
+            // LEFT: Completely frameless Hide · Source · Volume
+            HStack(spacing: 12) {
+                MinimalWhiteIconButton(
                     systemName: "chevron.up",
-                    hitSize: 30,
-                    iconSize: 12,
+                    hitSize: 28,
+                    iconSize: 13,
                     helpText: "Skryť ovládanie (H)"
                 ) {
                     viewModel.toggleHUDVisibility()
                 }
 
-                // Minimalist Library Source switcher
                 Menu {
                     Section("Zdroj hudby") {
                         ForEach(LibrarySource.allCases) { source in
@@ -354,47 +294,39 @@ struct UnifiedTopHUDView: View {
                         }
                     } label: {
                         Label(
-                            viewModel.isAmbientGlowEnabled ? "Ambientné pozadie: Zapnuté" : "Ambientné pozadie: Čierne",
+                            viewModel.isAmbientGlowEnabled ? "Ambientný nádych: Zapnutý" : "Ambientný nádych: Čistá čierna",
                             systemImage: "sparkles.rectangle.stack"
                         )
                     }
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: viewModel.selectedSource.systemImage)
-                            .font(.system(size: 11.5, weight: .medium))
+                            .font(.system(size: 12, weight: .semibold))
                         Text(viewModel.selectedSource.rawValue)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.system(size: 12.5, weight: .semibold))
                             .lineLimit(1)
                         Image(systemName: "chevron.down")
-                            .font(.system(size: 8.5, weight: .semibold))
-                            .opacity(0.65)
+                            .font(.system(size: 9, weight: .bold))
+                            .opacity(0.75)
                     }
-                    .foregroundStyle(.white.opacity(0.92))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 4)
+                    .foregroundStyle(.white)
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
 
-                Rectangle()
-                    .fill(Color.white.opacity(0.14))
-                    .frame(width: 0.7, height: 16)
-                    .padding(.horizontal, 2)
-
-                // Minimalist Liquid Glass Volume slider
-                HStack(spacing: 6) {
+                HStack(spacing: 7) {
                     Button {
                         viewModel.volume = viewModel.volume > 0.01 ? 0 : 0.8
                     } label: {
                         Image(systemName: volumeIconName)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.80))
-                            .frame(width: 16)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 17)
                     }
                     .buttonStyle(.plain)
                     .help("Stlmiť / Zapnúť zvuk (M)")
 
-                    LiquidGlassScrubber(
+                    MinimalWhiteScrubber(
                         value: viewModel.volume,
                         range: 0...1,
                         restingHeight: 4,
@@ -402,91 +334,91 @@ struct UnifiedTopHUDView: View {
                         onDragChanged: { val in viewModel.volume = val },
                         onDragEnded: { val in viewModel.volume = val }
                     )
-                    .frame(width: 66)
+                    .frame(width: 68)
                 }
-                .padding(.trailing, 4)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(LiquidGlassSurface(shape: Capsule(), tintOpacity: 0.08, shadowRadius: 14))
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 10)
 
-            // CENTER FLOATING LIQUID GLASS PLAYER ISLAND: Larger minimalist controls + thin luminous scrubber
-            VStack(spacing: 3) {
-                HStack(spacing: 12) {
-                    LiquidGlassIconButton(
+            // CENTER: Completely frameless floating bold pure-white player + scrubber
+            VStack(spacing: 4) {
+                HStack(spacing: 22) {
+                    MinimalWhiteIconButton(
                         systemName: "shuffle",
                         hitSize: 30,
-                        iconSize: 12.5,
+                        iconSize: 13.5,
                         isActive: viewModel.isShuffled,
+                        showActiveDot: true,
                         helpText: "Náhodné poradie (S)"
                     ) {
                         viewModel.isShuffled.toggle()
                     }
+                    .opacity(viewModel.isShuffled ? 1.0 : 0.55)
 
-                    LiquidGlassIconButton(
+                    MinimalWhiteIconButton(
                         systemName: "backward.fill",
                         hitSize: 38,
-                        iconSize: 17,
+                        iconSize: 19,
                         helpText: "Predchádzajúca skladba (⌘←)"
                     ) {
                         viewModel.previousTrack()
                     }
 
-                    LiquidGlassIconButton(
+                    MinimalWhiteIconButton(
                         systemName: viewModel.isPlaying ? "pause.fill" : "play.fill",
                         hitSize: 44,
-                        iconSize: 20,
+                        iconSize: 27,
                         isPrimary: true,
                         helpText: "Prehrať / Pozastaviť (Medzerník)"
                     ) {
                         viewModel.togglePlayPause()
                     }
 
-                    LiquidGlassIconButton(
+                    MinimalWhiteIconButton(
                         systemName: "forward.fill",
                         hitSize: 38,
-                        iconSize: 17,
+                        iconSize: 19,
                         helpText: "Ďalšia skladba (⌘→)"
                     ) {
                         viewModel.nextTrack()
                     }
 
-                    LiquidGlassIconButton(
+                    MinimalWhiteIconButton(
                         systemName: viewModel.repeatMode.systemImage,
                         hitSize: 30,
-                        iconSize: 12.5,
+                        iconSize: 13.5,
                         isActive: viewModel.repeatMode != .off,
+                        showActiveDot: true,
                         helpText: "Opakovanie (R)"
                     ) {
                         viewModel.cycleRepeatMode()
                     }
+                    .opacity(viewModel.repeatMode != .off ? 1.0 : 0.55)
                 }
 
-                // Minimalist track label (fixed height -> zero layout shift on pause)
+                // Crisp pure-white track & artist strip (fixed height -> zero layout shift)
                 Group {
                     if let track = viewModel.currentTrack {
                         HStack(spacing: 5) {
                             Text(track.title)
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.92))
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(.white)
                                 .lineLimit(1)
                             Text("·")
-                                .foregroundStyle(.white.opacity(0.42))
+                                .foregroundStyle(.white.opacity(0.50))
                             Text(track.artist)
-                                .font(.system(size: 11.5, weight: .regular))
-                                .foregroundStyle(.white.opacity(0.62))
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.72))
                                 .lineLimit(1)
                         }
                     } else {
                         Text(viewModel.centeredAlbum?.title ?? "CoverFlow")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(.white.opacity(0.42))
                             .lineLimit(1)
                     }
                 }
-                .frame(height: 15)
+                .frame(height: 16)
 
                 PlaybackTimelineScrubberView(
                     progress: viewModel.progress,
@@ -496,43 +428,41 @@ struct UnifiedTopHUDView: View {
                     }
                 )
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 7)
-            .padding(.bottom, 6)
-            .frame(minWidth: 340, maxWidth: 450)
-            .background(LiquidGlassSurface(shape: RoundedRectangle(cornerRadius: 22, style: .continuous), tintOpacity: 0.11, shadowRadius: 22))
+            .frame(minWidth: 320, maxWidth: 440)
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 10)
 
-            // RIGHT FLOATING LIQUID GLASS PILL: Vinyl · Lyrics · Now Playing · Expandable Smoked Search
-            HStack(spacing: 4) {
-                LiquidGlassIconButton(
+            // RIGHT: Completely frameless Vinyl · Lyrics · Now Playing · Minimal Search
+            HStack(spacing: 10) {
+                MinimalWhiteIconButton(
                     systemName: "opticaldisc",
                     hitSize: 34,
-                    iconSize: 15.5,
+                    iconSize: 16.5,
                     isActive: viewModel.vinylAlbumID != nil,
+                    showActiveDot: true,
                     helpText: "Vytiahnuť / zasunúť vinyl (V)"
                 ) {
                     viewModel.toggleVinylCenteredAlbum()
                 }
 
-                LiquidGlassIconButton(
+                MinimalWhiteIconButton(
                     systemName: "quote.bubble",
                     hitSize: 34,
-                    iconSize: 15,
+                    iconSize: 16,
                     isActive: viewModel.showLyricsPanel,
+                    showActiveDot: true,
                     helpText: "Text piesne (L)"
                 ) {
                     viewModel.toggleLyricsPanel()
                 }
 
-                // Minimalist Now Playing button with fixed live pulse dot
                 ZStack(alignment: .topTrailing) {
-                    LiquidGlassIconButton(
+                    MinimalWhiteIconButton(
                         systemName: "music.note.list",
                         hitSize: 34,
-                        iconSize: 15,
+                        iconSize: 16,
                         isActive: viewModel.showNowPlayingSheet,
+                        showActiveDot: true,
                         helpText: "Now Playing a fronta (N)"
                     ) {
                         if viewModel.currentTrack == nil {
@@ -543,9 +473,9 @@ struct UnifiedTopHUDView: View {
 
                     Circle()
                         .fill(Color.white)
-                        .shadow(color: .white.opacity(0.8), radius: 3)
+                        .shadow(color: .white.opacity(0.85), radius: 4)
                         .frame(width: 5, height: 5)
-                        .offset(x: -5, y: 6)
+                        .offset(x: -4, y: 5)
                         .opacity(viewModel.isPlaying ? 1.0 : 0.0)
                         .animation(.easeInOut(duration: 0.25), value: viewModel.isPlaying)
                         .allowsHitTesting(false)
@@ -554,15 +484,10 @@ struct UnifiedTopHUDView: View {
                     NowPlayingPopoverView(viewModel: viewModel)
                 }
 
-                Rectangle()
-                    .fill(Color.white.opacity(0.14))
-                    .frame(width: 0.7, height: 16)
-                    .padding(.horizontal, 3)
-
-                // Expandable smoked Liquid Glass Search (no harsh white oval!)
+                // Expandable frameless minimal search
                 HStack(spacing: 6) {
                     Button {
-                        withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
                             if showSearchField && viewModel.searchQuery.isEmpty {
                                 isSearchExpanded = false
                                 isSearchFocused.wrappedValue = false
@@ -573,9 +498,9 @@ struct UnifiedTopHUDView: View {
                         }
                     } label: {
                         Image(systemName: "magnifyingglass")
-                            .font(.system(size: 13.5, weight: .medium))
-                            .foregroundStyle(.white.opacity(showSearchField ? 0.95 : 0.78))
-                            .frame(width: 24, height: 24)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 28, height: 28)
                     }
                     .buttonStyle(.plain)
                     .help("Hľadať album, interpreta alebo skladbu (⌘F)")
@@ -583,10 +508,10 @@ struct UnifiedTopHUDView: View {
                     if showSearchField {
                         TextField("Hľadať…", text: $viewModel.searchQuery)
                             .textFieldStyle(.plain)
-                            .font(.system(size: 12.5))
+                            .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(.white)
                             .focused(isSearchFocused)
-                            .frame(width: 124)
+                            .frame(width: 126)
                             .transition(.opacity)
 
                         if !viewModel.searchQuery.isEmpty {
@@ -594,29 +519,26 @@ struct UnifiedTopHUDView: View {
                                 viewModel.searchQuery = ""
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(.white.opacity(0.55))
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(.white.opacity(0.75))
                             }
                             .buttonStyle(.plain)
                         }
                     }
                 }
-                .padding(.horizontal, showSearchField ? 8 : 3)
+                .padding(.horizontal, showSearchField ? 9 : 0)
                 .padding(.vertical, 3)
                 .background(
                     Capsule()
-                        .fill(Color.white.opacity(showSearchField ? 0.11 : 0.0))
+                        .fill(Color.white.opacity(showSearchField ? 0.12 : 0.0))
                 )
-                .animation(.spring(response: 0.32, dampingFraction: 0.84), value: showSearchField)
+                .animation(.spring(response: 0.30, dampingFraction: 0.84), value: showSearchField)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(LiquidGlassSurface(shape: Capsule(), tintOpacity: 0.08, shadowRadius: 14))
         }
         .padding(.leading, 82)
-        .padding(.trailing, 18)
-        .padding(.top, 12)
-        .padding(.bottom, 4)
+        .padding(.trailing, 22)
+        .padding(.top, 14)
+        .padding(.bottom, 6)
     }
 
     private var volumeIconName: String {
@@ -626,7 +548,7 @@ struct UnifiedTopHUDView: View {
     }
 }
 
-/// Floating Liquid Glass reveal pill when the top HUD is hidden.
+/// Minimalist frameless reveal button when the top HUD is hidden.
 struct HiddenHUDRevealPill: View {
     let onShow: () -> Void
     @ViewState private var isHovering = false
@@ -635,14 +557,17 @@ struct HiddenHUDRevealPill: View {
         Button(action: onShow) {
             HStack(spacing: 5) {
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: 11, weight: .bold))
                 Text("Zobraziť")
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: 12, weight: .semibold))
             }
-            .foregroundStyle(.white.opacity(isHovering ? 0.98 : 0.72))
-            .padding(.horizontal, 12)
+            .foregroundStyle(.white.opacity(isHovering ? 1.0 : 0.72))
+            .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(LiquidGlassSurface(shape: Capsule(), tintOpacity: isHovering ? 0.14 : 0.06, shadowRadius: 10))
+            .background(
+                Capsule()
+                    .fill(Color.white.opacity(isHovering ? 0.12 : 0.0))
+            )
         }
         .buttonStyle(.plain)
         .onHover { hovering in
@@ -652,7 +577,7 @@ struct HiddenHUDRevealPill: View {
     }
 }
 
-/// Refined Liquid Glass Now Playing popover.
+/// Deep true-black borderless Now Playing popover.
 struct NowPlayingPopoverView: View {
     @Bindable var viewModel: CoverFlowViewModel
 
@@ -670,12 +595,12 @@ struct NowPlayingPopoverView: View {
                         }
                     }
                     .frame(width: 60, height: 60)
-                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 5) {
                             Text(track.title)
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.system(size: 14, weight: .bold))
                                 .foregroundStyle(.white)
                                 .lineLimit(1)
                             if track.isExplicit {
@@ -683,12 +608,12 @@ struct NowPlayingPopoverView: View {
                             }
                         }
                         Text(track.artist)
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(.white.opacity(0.72))
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.75))
                             .lineLimit(1)
                         Text(track.albumTitle)
                             .font(.system(size: 11.5))
-                            .foregroundStyle(.white.opacity(0.48))
+                            .foregroundStyle(.white.opacity(0.50))
                             .lineLimit(1)
                     }
                     Spacer(minLength: 4)
@@ -714,7 +639,7 @@ struct NowPlayingPopoverView: View {
                 }
 
                 if let album = viewModel.currentPlayingAlbum, !album.tracks.isEmpty {
-                    Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.6)
+                    Rectangle().fill(Color.white.opacity(0.10)).frame(height: 0.6)
                     Text("Skladby v albume")
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.48))
@@ -730,16 +655,16 @@ struct NowPlayingPopoverView: View {
                                     HStack(spacing: 8) {
                                         Text("\(item.trackNumber)")
                                             .font(.system(size: 10.5).monospacedDigit())
-                                            .foregroundStyle(active ? .white : .white.opacity(0.42))
+                                            .foregroundStyle(active ? .white : .white.opacity(0.45))
                                             .frame(width: 18, alignment: .trailing)
                                         Text(item.title)
-                                            .font(.system(size: 12, weight: active ? .semibold : .regular))
-                                            .foregroundStyle(active ? .white : .white.opacity(0.84))
+                                            .font(.system(size: 12, weight: active ? .bold : .regular))
+                                            .foregroundStyle(active ? .white : .white.opacity(0.86))
                                             .lineLimit(1)
                                         Spacer()
                                         Text(item.formattedDuration)
                                             .font(.system(size: 10.5).monospacedDigit())
-                                            .foregroundStyle(.white.opacity(0.46))
+                                            .foregroundStyle(.white.opacity(0.50))
                                     }
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 5.5)
@@ -758,10 +683,10 @@ struct NowPlayingPopoverView: View {
                 VStack(spacing: 10) {
                     Image(systemName: "music.note")
                         .font(.system(size: 26, weight: .light))
-                        .foregroundStyle(.white.opacity(0.46))
+                        .foregroundStyle(.white.opacity(0.50))
                     Text("Momentálne nič nehrá")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.88))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
                     if let centered = viewModel.centeredAlbum {
                         Button("Prehrať „\(centered.title)“") {
                             viewModel.playAlbum(centered)
@@ -775,13 +700,11 @@ struct NowPlayingPopoverView: View {
         }
         .padding(14)
         .frame(width: 315)
-        .background(
-            LiquidGlassBlurView(material: .popover, blendingMode: .behindWindow)
-        )
+        .background(Color.black)
     }
 }
 
-/// Minimalist translucent Liquid Glass Cover Flow scrubber along the very bottom edge.
+/// Minimalist pure-white borderless Cover Flow scrollbar along the bottom edge.
 struct ClassicCoverFlowScrollbar: View {
     @Bindable var viewModel: CoverFlowViewModel
     @ViewState private var isDragging = false
@@ -799,11 +722,11 @@ struct ClassicCoverFlowScrollbar: View {
 
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color.white.opacity(0.10))
-                        .frame(height: 6)
+                        .fill(Color.white.opacity(0.12))
+                        .frame(height: 5)
 
                     Capsule()
-                        .fill(Color.white.opacity(isDragging ? 0.88 : 0.52))
+                        .fill(Color.white.opacity(isDragging ? 1.0 : 0.72))
                         .frame(width: thumbWidth, height: 4.5)
                         .offset(x: thumbX)
                 }

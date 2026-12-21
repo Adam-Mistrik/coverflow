@@ -343,17 +343,7 @@ struct AlbumTracklistBackView: View {
             }
             .padding(.horizontal, 13)
             .padding(.vertical, 11)
-            .background(
-                LinearGradient(
-                    colors: [
-                        Color(white: 0.22).opacity(0.95),
-                        Color(white: 0.12).opacity(0.96),
-                        Color(white: 0.08).opacity(0.98)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
+            .background(Color.black)
 
             Divider()
                 .background(Color.white.opacity(0.18))
@@ -414,18 +404,18 @@ struct AlbumTracklistBackView: View {
             }
         }
         .frame(width: size, height: size)
-        .background(Color(white: 0.06).opacity(0.94))
+        .background(Color.black)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
     }
 
     private func rowBackground(index: Int, isActive: Bool, isHovered: Bool) -> Color {
         if isActive {
-            return Color(red: 0.16, green: 0.38, blue: 0.72).opacity(0.45)
+            return Color.white.opacity(0.14)
         }
         if isHovered {
-            return Color.white.opacity(0.11)
+            return Color.white.opacity(0.08)
         }
-        return index.isMultiple(of: 2) ? Color(white: 0.085) : Color(white: 0.115)
+        return index.isMultiple(of: 2) ? Color.black : Color(white: 0.045)
     }
 }
 
@@ -439,7 +429,7 @@ struct ExplicitBadgeView: View {
             .padding(.vertical, 1)
             .background(
                 RoundedRectangle(cornerRadius: 2.5)
-                    .fill(Color.white.opacity(0.68))
+                    .fill(Color.white.opacity(0.92))
             )
     }
 }
@@ -453,9 +443,9 @@ struct PlaceholderArtworkView: View {
         ZStack {
             LinearGradient(
                 colors: [
-                    Color(white: 0.22),
                     Color(white: 0.10),
-                    Color(white: 0.05)
+                    Color(white: 0.04),
+                    Color.black
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing

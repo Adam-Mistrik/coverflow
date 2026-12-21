@@ -144,58 +144,49 @@ struct CoverFlowStageView: View {
 
     private func stageBackdrop(palette: AmbientPalette, coverSize: CGFloat, stageHeight: CGFloat) -> some View {
         ZStack {
-            Color(red: 0.02, green: 0.025, blue: 0.035)
+            // Pure deep OLED pitch black base
+            Color.black
 
             if viewModel.isAmbientGlowEnabled {
+                // Tight, restrained ambient artwork halo emerging cleanly out of true pitch black
                 RadialGradient(
                     colors: [
-                        palette.primaryColor.opacity(0.62),
-                        palette.secondaryColor.opacity(0.38),
-                        Color.black.opacity(0.92)
+                        palette.primaryColor.opacity(0.38),
+                        palette.secondaryColor.opacity(0.16),
+                        Color.black
                     ],
                     center: UnitPoint(x: 0.5, y: 0.50),
-                    startRadius: 30,
-                    endRadius: max(460, coverSize * 2.15)
-                )
-
-                LinearGradient(
-                    colors: [
-                        palette.secondaryColor.opacity(0.42),
-                        Color.clear,
-                        palette.primaryColor.opacity(0.28)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
+                    startRadius: 24,
+                    endRadius: max(360, coverSize * 1.55)
                 )
             } else {
-                Color.black
                 RadialGradient(
                     colors: [
-                        Color.white.opacity(0.08),
-                        Color.white.opacity(0.02),
-                        Color.clear
+                        Color.white.opacity(0.05),
+                        Color.black
                     ],
                     center: UnitPoint(x: 0.5, y: 0.48),
-                    startRadius: 20,
-                    endRadius: max(280, coverSize * 1.55)
+                    startRadius: 16,
+                    endRadius: max(240, coverSize * 1.25)
                 )
             }
 
+            // Deep pure-black top & reflection floor fade
             VStack(spacing: 0) {
                 LinearGradient(
-                    colors: [Color.black.opacity(0.50), Color.clear],
+                    colors: [Color.black.opacity(0.82), Color.clear],
                     startPoint: .top,
                     endPoint: .bottom
                 )
-                .frame(height: stageHeight * 0.22)
+                .frame(height: stageHeight * 0.24)
 
                 Spacer()
 
                 LinearGradient(
                     colors: [
                         Color.clear,
-                        Color.black.opacity(0.55),
-                        Color.black.opacity(0.92)
+                        Color.black.opacity(0.72),
+                        Color.black
                     ],
                     startPoint: .top,
                     endPoint: .bottom
