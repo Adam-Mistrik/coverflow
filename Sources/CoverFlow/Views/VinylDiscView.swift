@@ -119,11 +119,6 @@ struct VinylDiscView: View {
                             .frame(width: diameter * 0.335, height: diameter * 0.335)
                     }
 
-                    // Label paper ring & subtle dark tint for vintage LP look
-                    Circle()
-                        .strokeBorder(Color.white.opacity(0.32), lineWidth: 1.2)
-                        .frame(width: diameter * 0.335, height: diameter * 0.335)
-
                     // Inner stamped ring
                     Circle()
                         .strokeBorder(Color.black.opacity(0.42), lineWidth: 1.5)
@@ -132,21 +127,9 @@ struct VinylDiscView: View {
                     // Center spindle hole
                     Circle()
                         .fill(Color.black)
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.8))
                         .frame(width: diameter * 0.045, height: diameter * 0.045)
                 }
                 .rotationEffect(.degrees(degrees))
-
-                // Subtle glossy rim bevel
-                Circle()
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [.white.opacity(0.34), .white.opacity(0.06), .white.opacity(0.20)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: 1.1
-                    )
             }
             .frame(width: diameter, height: diameter)
             .shadow(color: .black.opacity(0.75), radius: 18, y: 6)

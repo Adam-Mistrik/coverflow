@@ -20,7 +20,6 @@ struct LyricsOverlayView: View {
                         .aspectRatio(contentMode: .fill)
                         .frame(width: 42, height: 42)
                         .clipShape(RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.white.opacity(0.24), lineWidth: 0.6))
                 }
 
                 VStack(alignment: .leading, spacing: 2) {

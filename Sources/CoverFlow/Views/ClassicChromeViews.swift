@@ -34,39 +34,21 @@ struct LiquidGlassSurface<S: InsettableShape>: View {
             LiquidGlassBlurView(material: .hudWindow, blendingMode: .withinWindow)
                 .clipShape(shape)
 
-            // Subtle dark-tinted glass depth so white typography stays crystal-legible over bright albums
+            // Soft smooth glass fill (zero white border lines)
             shape
-                .fill(Color.black.opacity(0.24))
+                .fill(Color.black.opacity(0.28))
 
-            // Top specular light reflection across the curved liquid surface
+            // Subtle ambient top depth gradient
             shape
                 .fill(
                     LinearGradient(
                         stops: [
-                            .init(color: .white.opacity(tintOpacity + 0.08), location: 0.0),
-                            .init(color: .white.opacity(tintOpacity * 0.35), location: 0.28),
-                            .init(color: .clear, location: 0.58),
-                            .init(color: .white.opacity(0.04), location: 1.0)
+                            .init(color: .white.opacity(tintOpacity * 0.65), location: 0.0),
+                            .init(color: .clear, location: 0.45)
                         ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+                        startPoint: .top,
+                        endPoint: .bottom
                     )
-                )
-
-            // Refractive specular rim (brighter top-left & subtle bottom-right edge bounce)
-            shape
-                .strokeBorder(
-                    LinearGradient(
-                        stops: [
-                            .init(color: .white.opacity(0.46), location: 0.0),
-                            .init(color: .white.opacity(0.14), location: 0.35),
-                            .init(color: .white.opacity(0.06), location: 0.68),
-                            .init(color: .white.opacity(0.24), location: 1.0)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 0.9
                 )
         }
         .shadow(color: .black.opacity(0.42), radius: shadowRadius, y: 8)
@@ -99,18 +81,8 @@ struct ClassicGlossyButtonStyle: ButtonStyle {
                         LiquidGlassBlurView(material: .hudWindow, blendingMode: .withinWindow)
                             .clipShape(Capsule())
                         Capsule()
-                            .fill(Color.white.opacity(configuration.isPressed ? 0.14 : 0.07))
+                            .fill(Color.white.opacity(configuration.isPressed ? 0.16 : 0.09))
                     }
-
-                    Capsule()
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [Color.white.opacity(accent ? 0.52 : 0.34), Color.white.opacity(0.10)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 0.85
-                        )
                 }
             )
             .shadow(color: .black.opacity(0.28), radius: 8, y: 3)
@@ -136,10 +108,6 @@ struct LiquidGlassIconButton: View {
             ZStack {
                 Circle()
                     .fill(circleFill)
-                    .overlay(
-                        Circle()
-                            .strokeBorder(circleBorder, lineWidth: isPrimary ? 0.95 : 0.75)
-                    )
                     .opacity(showCircle ? 1.0 : 0.0)
 
                 Image(systemName: systemName)
@@ -188,12 +156,6 @@ struct LiquidGlassIconButton: View {
         )
     }
 
-    private var circleBorder: Color {
-        if isPrimary { return Color.white.opacity(isHovering ? 0.56 : 0.36) }
-        if isActive { return Color.white.opacity(0.38) }
-        return Color.white.opacity(0.22)
-    }
-
     private var iconColor: Color {
         if isPrimary { return .white }
         if isActive { return .white }
@@ -228,11 +190,7 @@ struct LiquidGlassScrubber: View {
             ZStack(alignment: .leading) {
                 // Translucent glass track channel
                 Capsule()
-                    .fill(Color.white.opacity(expanded ? 0.22 : 0.15))
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(Color.white.opacity(expanded ? 0.22 : 0.10), lineWidth: 0.5)
-                    )
+                    .fill(Color.white.opacity(expanded ? 0.22 : 0.14))
                     .frame(height: barHeight)
 
                 // Luminous liquid fill
@@ -713,7 +671,6 @@ struct NowPlayingPopoverView: View {
                     }
                     .frame(width: 60, height: 60)
                     .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.white.opacity(0.24), lineWidth: 0.7))
 
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 5) {
@@ -843,7 +800,6 @@ struct ClassicCoverFlowScrollbar: View {
                 ZStack(alignment: .leading) {
                     Capsule()
                         .fill(Color.white.opacity(0.10))
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5))
                         .frame(height: 6)
 
                     Capsule()

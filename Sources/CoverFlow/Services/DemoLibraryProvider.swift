@@ -499,11 +499,6 @@ public enum DemoLibraryProvider {
         NSAttributedString(string: artist, attributes: artistAttrs)
             .draw(at: CGPoint(x: 36, y: 34))
 
-        // Subtle specular border for jewel-case feel
-        ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.18).cgColor)
-        ctx.setLineWidth(2)
-        ctx.stroke(rect.insetBy(dx: 1, dy: 1))
-
         return rep.representation(using: .png, properties: [:])
     }
 }

@@ -142,21 +142,6 @@ struct CoverCardView: View {
                     .allowsHitTesting(false)
             }
 
-            // Crisp luminous glass rim
-            RoundedRectangle(cornerRadius: cornerRadius)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(isCentered ? 0.38 : 0.18),
-                            Color.white.opacity(0.06)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 1
-                )
-                .allowsHitTesting(false)
-
             // Centered cover overlays (opacity-driven, NEVER conditionally inserted so pause/stop never stutters!)
             if isCentered {
                 VStack(spacing: 0) {
@@ -185,7 +170,6 @@ struct CoverCardView: View {
                             .background(
                                 Capsule()
                                     .fill(Color.black.opacity(0.56))
-                                    .overlay(Capsule().strokeBorder(.white.opacity(0.24), lineWidth: 0.7))
                             )
                             .opacity(isAlbumPlaying ? 1.0 : 0.0)
                             .animation(.easeInOut(duration: 0.22), value: isAlbumPlaying)
@@ -205,7 +189,6 @@ struct CoverCardView: View {
                             .background(
                                 Capsule()
                                     .fill(Color.black.opacity(0.60))
-                                    .overlay(Capsule().strokeBorder(.white.opacity(0.25), lineWidth: 0.7))
                             )
                             .opacity(isHoveringTopEdge ? 1.0 : 0.0)
                             .animation(.easeInOut(duration: 0.18), value: isHoveringTopEdge)
@@ -327,7 +310,6 @@ struct AlbumTracklistBackView: View {
                 }
                 .frame(width: 44, height: 44)
                 .clipShape(RoundedRectangle(cornerRadius: 5))
-                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.white.opacity(0.24), lineWidth: 0.6))
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
@@ -434,17 +416,6 @@ struct AlbumTracklistBackView: View {
         .frame(width: size, height: size)
         .background(Color(white: 0.06).opacity(0.94))
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-        .overlay(
-            RoundedRectangle(cornerRadius: cornerRadius)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.35), Color.white.opacity(0.10)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 1
-                )
-        )
     }
 
     private func rowBackground(index: Int, isActive: Bool, isHovered: Bool) -> Color {
