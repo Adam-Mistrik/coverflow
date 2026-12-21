@@ -1,0 +1,464 @@
+import AppKit
+import Foundation
+import Observation
+import SwiftUI
+
+@MainActor
+@Observable
+public final class CoverFlowViewModel {
+    // Library sources
+    public var selectedSource: LibrarySource = .demo {
+        didSet {
+            guard oldValue != selectedSource else { return }
+            flippedAlbumID = nil
+            searchQuery = ""
+            if selectedSource == .appleMusic && appleMusicAlbums.isEmpty && !isLoadingAppleMusic {
+                Task { await refreshAppleMusicLibrary() }
+            }
+            clampSelection()
+            prefetchVisibleAppleMusicArtwork()
+        }
+    }
+
+    public private(set) var demoAlbums: [Album] = []
+    public private(set) var localAlbums: [Album] = []
+    public private(set) var appleMusicAlbums: [Album] = []
+    public private(set) var savedLocalFolders: [URL] = []
+
+    public var searchQuery: String = "" {
+        didSet {
+            if oldValue != searchQuery {
+                flippedAlbumID = nil
+                clampSelection()
+                prefetchVisibleAppleMusicArtwork()
+            }
+        }
+    }
+
+    // Navigation & Cover Flow animation state
+    public var scrollPosition: CGFloat = 0
+    public var currentIndex: Int = 0
+    public var flippedAlbumID: String? = nil
+
+    // Loading & status banners
+    public var isScanningLocal: Bool = false
+    public var isLoadingAppleMusic: Bool = false
+    public var statusMessage: String? = nil
+    public var appleMusicErrorMessage: String? = nil
+
+    // Playback state (mirrored from AudioPlayerEngine for SwiftUI reactivity)
+    public var currentTrack: Track? = nil
+    public var currentPlayingAlbum: Album? = nil
+    public var isPlaying: Bool = false
+    public var currentTime: TimeInterval = 0
+    public var duration: TimeInterval = 0
+    public var volume: Double = 0.8 {
+        didSet {
+            playerEngine.volume = volume
+        }
+    }
+    public var isShuffled: Bool = false
+    public var repeatMode: RepeatMode = .off
+
+    // Decoded NSImage cache (keyed by Album.id) for 120fps scrolling
+    public private(set) var artworkImages: [String: NSImage] = [:]
+
+    private let scanner = LocalLibraryScanner()
+    private let appleMusicBridge = AppleMusicBridge()
+    private let playerEngine: AudioPlayerEngine
+    private let foldersDefaultsKey = "CoverFlow.SavedLocalFolders"
+    private var artworkFetchInFlight: Set<String> = []
+    private var scrollSnapTask: Task<Void, Never>?
+
+    public init() {
+        self.playerEngine = AudioPlayerEngine(appleMusicBridge: appleMusicBridge)
+        self.demoAlbums = DemoLibraryProvider.makeDemoAlbums()
+
+        // Pre-cache demo artwork images
+        for album in demoAlbums {
+            if let data = album.artworkData, let img = NSImage(data: data) {
+                artworkImages[album.id] = img
+            }
+        }
+
+        // Start centered on the 3rd demo album so both left and right 3D wings look dramatic immediately
+        let initialIdx = min(2, max(0, demoAlbums.count - 1))
+        self.currentIndex = initialIdx
+        self.scrollPosition = CGFloat(initialIdx)
+
+        setupPlayerCallbacks()
+        loadSavedLocalFolders()
+    }
+
+    private func setupPlayerCallbacks() {
+        playerEngine.onStateChanged = { [weak self] in
+            guard let self else { return }
+            self.currentTrack = self.playerEngine.currentTrack
+            self.currentPlayingAlbum = self.playerEngine.currentAlbum
+            self.isPlaying = self.playerEngine.isPlaying
+            self.currentTime = self.playerEngine.currentTime
+            self.duration = self.playerEngine.duration
+        }
+
+        playerEngine.onTrackFinished = { [weak self] in
+            self?.handleTrackFinished()
+        }
+
+        playerEngine.onAppleMusicSync = { [weak self] info in
+            guard let self else { return }
+            if let pid = info.persistentID {
+                if let matchAlbum = self.appleMusicAlbums.first(where: { $0.tracks.contains(where: { $0.id == "am-\(pid)" }) }),
+                   let matchTrack = matchAlbum.tracks.first(where: { $0.id == "am-\(pid)" }) {
+                    self.currentTrack = matchTrack
+                    self.currentPlayingAlbum = matchAlbum
+                }
+            }
+        }
+    }
+
+    // MARK: - Filtered Albums
+
+    public var activeAlbums: [Album] {
+        let base: [Album]
+        switch selectedSource {
+        case .local: base = localAlbums
+        case .appleMusic: base = appleMusicAlbums
+        case .demo: base = demoAlbums
+        }
+
+        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return base }
+        let q = trimmed.lowercased()
+        return base.filter { album in
+            album.title.lowercased().contains(q)
+                || album.artist.lowercased().contains(q)
+                || album.tracks.contains { $0.title.lowercased().contains(q) }
+        }
+    }
+
+    public var centeredAlbum: Album? {
+        let albums = activeAlbums
+        guard !albums.isEmpty else { return nil }
+        let idx = max(0, min(albums.count - 1, currentIndex))
+        return albums[idx]
+    }
+
+    public func artworkImage(for album: Album) -> NSImage? {
+        if let cached = artworkImages[album.id] {
+            return cached
+        }
+        if let data = album.artworkData, let img = NSImage(data: data) {
+            artworkImages[album.id] = img
+            return img
+        }
+        return nil
+    }
+
+    // MARK: - Cover Flow Navigation
+
+    public func selectAlbum(at index: Int, animated: Bool = true) {
+        let count = activeAlbums.count
+        guard count > 0 else { return }
+        let clamped = max(0, min(count - 1, index))
+        if clamped != currentIndex {
+            flippedAlbumID = nil
+        }
+        currentIndex = clamped
+        if animated {
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) {
+                scrollPosition = CGFloat(clamped)
+            }
+        } else {
+            scrollPosition = CGFloat(clamped)
+        }
+        prefetchVisibleAppleMusicArtwork()
+    }
+
+    public func stepAlbum(by delta: Int) {
+        selectAlbum(at: currentIndex + delta, animated: true)
+    }
+
+    public func applyScrollDelta(_ delta: CGFloat) {
+        let count = activeAlbums.count
+        guard count > 1 else { return }
+        flippedAlbumID = nil
+
+        let maxPos = CGFloat(count - 1)
+        let nextPos = max(0, min(maxPos, scrollPosition + delta))
+        scrollPosition = nextPos
+
+        let nearest = Int(nextPos.rounded())
+        if nearest != currentIndex {
+            currentIndex = nearest
+            prefetchVisibleAppleMusicArtwork()
+        }
+
+        scrollSnapTask?.cancel()
+        scrollSnapTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(160))
+            guard !Task.isCancelled, let self else { return }
+            self.snapToNearestAlbum()
+        }
+    }
+
+    public func scrub(to normalizedValue: Double) {
+        let count = activeAlbums.count
+        guard count > 1 else { return }
+        flippedAlbumID = nil
+        let target = CGFloat(max(0, min(1, normalizedValue))) * CGFloat(count - 1)
+        scrollPosition = target
+        let nearest = Int(target.rounded())
+        if nearest != currentIndex {
+            currentIndex = nearest
+            prefetchVisibleAppleMusicArtwork()
+        }
+    }
+
+    public func snapToNearestAlbum() {
+        let count = activeAlbums.count
+        guard count > 0 else { return }
+        let nearest = max(0, min(count - 1, Int(scrollPosition.rounded())))
+        selectAlbum(at: nearest, animated: true)
+    }
+
+    public func toggleFlipCenteredAlbum() {
+        guard let album = centeredAlbum else { return }
+        withAnimation(.spring(response: 0.55, dampingFraction: 0.82)) {
+            if flippedAlbumID == album.id {
+                flippedAlbumID = nil
+            } else {
+                flippedAlbumID = album.id
+            }
+        }
+    }
+
+    public func isAlbumFlipped(_ album: Album) -> Bool {
+        flippedAlbumID == album.id
+    }
+
+    // MARK: - Playback Controls
+
+    public func playAlbum(_ album: Album, startingAt track: Track? = nil) {
+        guard let target = track ?? album.tracks.first else { return }
+        playerEngine.play(track: target, in: album)
+    }
+
+    public func togglePlayPause() {
+        if currentTrack != nil {
+            playerEngine.togglePlayPause()
+        } else if let album = centeredAlbum {
+            playAlbum(album)
+        }
+    }
+
+    public func nextTrack() {
+        guard let album = currentPlayingAlbum ?? centeredAlbum, !album.tracks.isEmpty else { return }
+        if case .appleMusic = currentTrack?.source {
+            Task { await appleMusicBridge.nextTrack() }
+            return
+        }
+        guard let track = currentTrack, let idx = album.tracks.firstIndex(of: track) else {
+            playAlbum(album)
+            return
+        }
+
+        if isShuffled, album.tracks.count > 1 {
+            let candidates = album.tracks.filter { $0.id != track.id }
+            if let randomTrack = candidates.randomElement() {
+                playAlbum(album, startingAt: randomTrack)
+            }
+            return
+        }
+
+        let nextIdx = idx + 1
+        if nextIdx < album.tracks.count {
+            playAlbum(album, startingAt: album.tracks[nextIdx])
+        } else if repeatMode == .all {
+            playAlbum(album, startingAt: album.tracks[0])
+        } else {
+            // Advance to next album if available
+            let albums = activeAlbums
+            if let albumIdx = albums.firstIndex(where: { $0.id == album.id }), albumIdx + 1 < albums.count {
+                let nextAlbum = albums[albumIdx + 1]
+                selectAlbum(at: albumIdx + 1)
+                playAlbum(nextAlbum)
+            } else {
+                playerEngine.stop()
+            }
+        }
+    }
+
+    public func previousTrack() {
+        guard let album = currentPlayingAlbum ?? centeredAlbum, !album.tracks.isEmpty else { return }
+        if case .appleMusic = currentTrack?.source {
+            Task { await appleMusicBridge.previousTrack() }
+            return
+        }
+        if currentTime > 3.0 {
+            seek(to: 0)
+            return
+        }
+        guard let track = currentTrack, let idx = album.tracks.firstIndex(of: track) else {
+            playAlbum(album)
+            return
+        }
+        let prevIdx = idx - 1
+        if prevIdx >= 0 {
+            playAlbum(album, startingAt: album.tracks[prevIdx])
+        } else if repeatMode == .all, let last = album.tracks.last {
+            playAlbum(album, startingAt: last)
+        } else {
+            seek(to: 0)
+        }
+    }
+
+    public func seek(to seconds: TimeInterval) {
+        currentTime = seconds
+        playerEngine.seek(to: seconds)
+    }
+
+    public func cycleRepeatMode() {
+        repeatMode = repeatMode.next
+    }
+
+    private func handleTrackFinished() {
+        guard let track = currentTrack, let album = currentPlayingAlbum else { return }
+        if repeatMode == .one {
+            playAlbum(album, startingAt: track)
+        } else {
+            nextTrack()
+        }
+    }
+
+    // MARK: - Local Library Management
+
+    public func openLocalFolderPicker() {
+        let panel = NSOpenPanel()
+        panel.title = "Vyber priečinok s hudbou (MP3, M4A, FLAC, WAV)"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.audio, .folder]
+
+        if panel.runModal() == .OK, !panel.urls.isEmpty {
+            addLocalURLs(panel.urls)
+        }
+    }
+
+    public func addLocalURLs(_ urls: [URL]) {
+        var updated = savedLocalFolders
+        for url in urls {
+            if !updated.contains(url) {
+                updated.append(url)
+            }
+        }
+        savedLocalFolders = updated
+        saveLocalFolders()
+        selectedSource = .local
+        Task { await rescanLocalLibrary() }
+    }
+
+    public func clearLocalFolders() {
+        savedLocalFolders = []
+        localAlbums = []
+        saveLocalFolders()
+        clampSelection()
+    }
+
+    public func rescanLocalLibrary() async {
+        guard !savedLocalFolders.isEmpty else {
+            localAlbums = []
+            clampSelection()
+            return
+        }
+        isScanningLocal = true
+        statusMessage = "Skenujem lokálnu hudbu…"
+        let urls = savedLocalFolders
+        let albums = await scanner.scan(urls: urls)
+        localAlbums = albums
+        for album in albums {
+            if let data = album.artworkData, let img = NSImage(data: data) {
+                artworkImages[album.id] = img
+            }
+        }
+        isScanningLocal = false
+        statusMessage = nil
+        clampSelection()
+    }
+
+    private func loadSavedLocalFolders() {
+        if let paths = UserDefaults.standard.stringArray(forKey: foldersDefaultsKey) {
+            let urls = paths.map { URL(fileURLWithPath: $0) }
+                .filter { FileManager.default.fileExists(atPath: $0.path) }
+            savedLocalFolders = urls
+            if !urls.isEmpty {
+                selectedSource = .local
+                Task { await rescanLocalLibrary() }
+            }
+        }
+    }
+
+    private func saveLocalFolders() {
+        let paths = savedLocalFolders.map(\.path)
+        UserDefaults.standard.set(paths, forKey: foldersDefaultsKey)
+    }
+
+    // MARK: - Apple Music Integration
+
+    public func refreshAppleMusicLibrary() async {
+        isLoadingAppleMusic = true
+        appleMusicErrorMessage = nil
+        statusMessage = "Načítavam knižnicu Apple Music…"
+        do {
+            let albums = try await appleMusicBridge.fetchLibraryAlbums()
+            appleMusicAlbums = albums
+            if albums.isEmpty {
+                appleMusicErrorMessage = "V apke Hudba (Apple Music) sa nenašli žiadne lokálne ani pridané albumy v knižnici."
+            }
+            clampSelection()
+            prefetchVisibleAppleMusicArtwork()
+        } catch {
+            appleMusicErrorMessage = error.localizedDescription
+        }
+        isLoadingAppleMusic = false
+        statusMessage = nil
+    }
+
+    public func prefetchVisibleAppleMusicArtwork() {
+        guard selectedSource == .appleMusic else { return }
+        let albums = activeAlbums
+        guard !albums.isEmpty else { return }
+
+        let low = max(0, currentIndex - 6)
+        let high = min(albums.count - 1, currentIndex + 6)
+        for idx in low...high {
+            let album = albums[idx]
+            guard artworkImages[album.id] == nil,
+                  let pid = album.appleMusicSampleTrackID,
+                  !artworkFetchInFlight.contains(album.id) else {
+                continue
+            }
+            artworkFetchInFlight.insert(album.id)
+            Task { [weak self] in
+                guard let self else { return }
+                if let data = await self.appleMusicBridge.fetchArtwork(forTrackPersistentID: pid),
+                   let img = NSImage(data: data) {
+                    self.artworkImages[album.id] = img
+                }
+                self.artworkFetchInFlight.remove(album.id)
+            }
+        }
+    }
+
+    private func clampSelection() {
+        let count = activeAlbums.count
+        if count == 0 {
+            currentIndex = 0
+            scrollPosition = 0
+        } else {
+            let clamped = max(0, min(count - 1, currentIndex))
+            currentIndex = clamped
+            scrollPosition = CGFloat(clamped)
+        }
+    }
+}
