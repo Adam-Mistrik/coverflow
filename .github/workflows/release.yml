@@ -1,0 +1,50 @@
+name: Build & Release macOS App
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.2.0)"
+        required: true
+        default: "v1.2.0"
+
+permissions:
+  contents: write
+
+jobs:
+  release-macos:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run unit tests
+        run: swift test
+
+      - name: Build and bundle CoverFlow.app
+        run: |
+          chmod +x scripts/bundle_app.sh
+          ./scripts/bundle_app.sh
+
+      - name: Package CoverFlow.app into ZIP
+        run: |
+          TAG_NAME="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            TAG_NAME="${{ github.event.inputs.tag }}"
+          fi
+          echo "RELEASE_TAG=${TAG_NAME}" >> "$GITHUB_ENV"
+          ditto -c -k --keepParent dist/CoverFlow.app dist/CoverFlow-macOS.zip
+          cp dist/CoverFlow-macOS.zip "dist/CoverFlow-${TAG_NAME}-macOS.zip"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: "CoverFlow ${{ env.RELEASE_TAG }}"
+          generate_release_notes: true
+          files: |
+            dist/CoverFlow-macOS.zip
+            dist/CoverFlow-${{ env.RELEASE_TAG }}-macOS.zip
