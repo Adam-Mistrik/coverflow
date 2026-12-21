@@ -27,10 +27,10 @@ struct CoverFlowApp: App {
     var body: some Scene {
         WindowGroup("CoverFlow") {
             ContentView(viewModel: viewModel)
-                .frame(minWidth: 820, minHeight: 540)
+                .frame(minWidth: 880, minHeight: 540)
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1160, height: 700)
+        .defaultSize(width: 1200, height: 720)
         .commands {
             CommandGroup(after: .newItem) {
                 Button("Pridať priečinok s hudbou…") {
@@ -50,6 +50,25 @@ struct CoverFlowApp: App {
                         viewModel.clearLocalFolders()
                     }
                 }
+            }
+
+            CommandMenu("Zobrazenie") {
+                Button(viewModel.isHUDHidden ? "Zobraziť ovládaciu lištu" : "Skryť ovládaciu lištu") {
+                    viewModel.toggleHUDVisibility()
+                }
+                .keyboardShortcut("h", modifiers: [.command, .shift])
+
+                Button(viewModel.isAmbientGlowEnabled ? "Prepnúť na klasické čierne pozadie" : "Zapnúť ambientné pozadie podľa obalu") {
+                    withAnimation(.easeInOut(duration: 0.45)) {
+                        viewModel.isAmbientGlowEnabled.toggle()
+                    }
+                }
+                .keyboardShortcut("g", modifiers: [.command])
+
+                Button("Now Playing") {
+                    viewModel.showNowPlayingSheet.toggle()
+                }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
             }
 
             CommandMenu("Prehrávanie") {

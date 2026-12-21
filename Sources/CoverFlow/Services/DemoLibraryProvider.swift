@@ -191,6 +191,7 @@ public enum DemoLibraryProvider {
                     albumTitle: spec.title,
                     trackNumber: trackIdx + 1,
                     duration: item.1,
+                    isExplicit: (albumIndex == 0 || albumIndex == 4) && trackIdx == 0,
                     source: .demo(seed: albumIndex * 10 + trackIdx)
                 )
             }

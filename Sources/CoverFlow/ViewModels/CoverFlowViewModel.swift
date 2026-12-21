@@ -40,13 +40,19 @@ public final class CoverFlowViewModel {
     public var currentIndex: Int = 0
     public var flippedAlbumID: String? = nil
 
+    // UI chrome state (Hide HUD bar, Ambient Color Aura, Now Playing Popover)
+    public var isHUDHidden: Bool = false
+    public var isAmbientGlowEnabled: Bool = true
+    public var showNowPlayingSheet: Bool = false
+
     // Loading & status banners
     public var isScanningLocal: Bool = false
     public var isLoadingAppleMusic: Bool = false
     public var statusMessage: String? = nil
     public var appleMusicErrorMessage: String? = nil
+    public var playbackToastMessage: String? = nil
 
-    // Playback state (mirrored from AudioPlayerEngine for SwiftUI reactivity)
+    // Playback state
     public var currentTrack: Track? = nil
     public var currentPlayingAlbum: Album? = nil
     public var isPlaying: Bool = false
@@ -60,8 +66,9 @@ public final class CoverFlowViewModel {
     public var isShuffled: Bool = false
     public var repeatMode: RepeatMode = .off
 
-    // Decoded NSImage cache (keyed by Album.id) for 120fps scrolling
+    // Caches for silky 120fps scrolling
     public private(set) var artworkImages: [String: NSImage] = [:]
+    public private(set) var ambientPalettes: [String: AmbientPalette] = [:]
 
     private let scanner = LocalLibraryScanner()
     private let appleMusicBridge = AppleMusicBridge()
@@ -69,25 +76,37 @@ public final class CoverFlowViewModel {
     private let foldersDefaultsKey = "CoverFlow.SavedLocalFolders"
     private var artworkFetchInFlight: Set<String> = []
     private var scrollSnapTask: Task<Void, Never>?
+    private var libraryChangeObserver: NSObjectProtocol?
 
     public init() {
         self.playerEngine = AudioPlayerEngine(appleMusicBridge: appleMusicBridge)
         self.demoAlbums = DemoLibraryProvider.makeDemoAlbums()
 
-        // Pre-cache demo artwork images
+        // Pre-cache demo artwork images and ambient color palettes
         for album in demoAlbums {
-            if let data = album.artworkData, let img = NSImage(data: data) {
-                artworkImages[album.id] = img
-            }
+            cacheArtworkAndPalette(for: album)
         }
 
-        // Start centered on the 3rd demo album so both left and right 3D wings look dramatic immediately
+        // Start centered on the 3rd album so both 3D wings fan out dramatically
         let initialIdx = min(2, max(0, demoAlbums.count - 1))
         self.currentIndex = initialIdx
         self.scrollPosition = CGFloat(initialIdx)
 
         setupPlayerCallbacks()
+        observeAppleMusicLibraryChanges()
         loadSavedLocalFolders()
+
+        // Silently try loading Apple Music on startup if no local folders were saved
+        if savedLocalFolders.isEmpty {
+            Task { await silentStartupAppleMusicLoad() }
+        }
+    }
+
+    private func cacheArtworkAndPalette(for album: Album) {
+        if let data = album.artworkData, let img = NSImage(data: data) {
+            artworkImages[album.id] = img
+            ambientPalettes[album.id] = ArtworkColorExtractor.extractPalette(from: img)
+        }
     }
 
     private func setupPlayerCallbacks() {
@@ -104,25 +123,82 @@ public final class CoverFlowViewModel {
             self?.handleTrackFinished()
         }
 
+        playerEngine.onPlaybackError = { [weak self] msg in
+            self?.playbackToastMessage = msg
+            self?.appleMusicErrorMessage = msg
+        }
+
         playerEngine.onAppleMusicSync = { [weak self] info in
             guard let self else { return }
-            if let pid = info.persistentID {
-                if let matchAlbum = self.appleMusicAlbums.first(where: { $0.tracks.contains(where: { $0.id == "am-\(pid)" }) }),
-                   let matchTrack = matchAlbum.tracks.first(where: { $0.id == "am-\(pid)" }) {
-                    self.currentTrack = matchTrack
-                    self.currentPlayingAlbum = matchAlbum
-                }
+            if let pid = info.persistentID,
+               let matchAlbum = self.appleMusicAlbums.first(where: { $0.tracks.contains(where: { $0.id == "am-\(pid)" }) }),
+               let matchTrack = matchAlbum.tracks.first(where: { $0.id == "am-\(pid)" }) {
+                self.currentTrack = matchTrack
+                self.currentPlayingAlbum = matchAlbum
+                return
+            }
+            if let albumName = info.album, let trackTitle = info.title,
+               let matchAlbum = self.appleMusicAlbums.first(where: { $0.title.caseInsensitiveCompare(albumName) == .orderedSame }),
+               let matchTrack = matchAlbum.tracks.first(where: { $0.title.caseInsensitiveCompare(trackTitle) == .orderedSame }) {
+                self.currentTrack = matchTrack
+                self.currentPlayingAlbum = matchAlbum
+                return
+            }
+            // Even if playing a streaming catalog track not in the user's library, surface it cleanly
+            if let trackTitle = info.title, !trackTitle.isEmpty {
+                let synthTrack = Track(
+                    id: "am-\(info.persistentID ?? trackTitle)",
+                    title: trackTitle,
+                    artist: info.artist ?? "Apple Music",
+                    albumTitle: info.album ?? trackTitle,
+                    trackNumber: 1,
+                    duration: info.duration,
+                    source: .appleMusic(persistentID: info.persistentID ?? "", fallbackURL: nil)
+                )
+                self.currentTrack = synthTrack
             }
         }
     }
 
-    // MARK: - Filtered Albums
+    private func observeAppleMusicLibraryChanges() {
+        libraryChangeObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.apple.iTunesLibrary.libraryDidChange"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.selectedSource == .appleMusic else { return }
+                await self.refreshAppleMusicLibrary()
+            }
+        }
+    }
+
+    private func silentStartupAppleMusicLoad() async {
+        do {
+            let albums = try await appleMusicBridge.fetchLibraryAlbums()
+            if !albums.isEmpty {
+                appleMusicAlbums = albums
+                for album in albums {
+                    cacheArtworkAndPalette(for: album)
+                }
+                if selectedSource == .demo && savedLocalFolders.isEmpty {
+                    selectedSource = .appleMusic
+                    let mid = min(2, max(0, albums.count - 1))
+                    selectAlbum(at: mid, animated: false)
+                }
+            }
+        } catch {
+            // Keep Demo active cleanly; user can switch to Apple Music tab to grant permission
+        }
+    }
+
+    // MARK: - Filtered Albums & Visual Palette
 
     public var activeAlbums: [Album] {
         let base: [Album]
         switch selectedSource {
-        case .local: base = localAlbums
         case .appleMusic: base = appleMusicAlbums
+        case .local: base = localAlbums
         case .demo: base = demoAlbums
         }
 
@@ -143,12 +219,28 @@ public final class CoverFlowViewModel {
         return albums[idx]
     }
 
+    public var activeAmbientPalette: AmbientPalette {
+        guard isAmbientGlowEnabled, let album = centeredAlbum else {
+            return .classicDark
+        }
+        if let cached = ambientPalettes[album.id] {
+            return cached
+        }
+        if let img = artworkImage(for: album) {
+            let palette = ArtworkColorExtractor.extractPalette(from: img)
+            ambientPalettes[album.id] = palette
+            return palette
+        }
+        return .classicDark
+    }
+
     public func artworkImage(for album: Album) -> NSImage? {
         if let cached = artworkImages[album.id] {
             return cached
         }
         if let data = album.artworkData, let img = NSImage(data: data) {
             artworkImages[album.id] = img
+            ambientPalettes[album.id] = ArtworkColorExtractor.extractPalette(from: img)
             return img
         }
         return nil
@@ -236,10 +328,37 @@ public final class CoverFlowViewModel {
         flippedAlbumID == album.id
     }
 
+    public func toggleHUDVisibility() {
+        withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+            isHUDHidden.toggle()
+            if isHUDHidden {
+                showNowPlayingSheet = false
+            }
+        }
+    }
+
+    /// Jumps Cover Flow directly to the currently playing album (used by the "Now Playing" button).
+    public func jumpToNowPlayingAlbum() {
+        guard let playingAlbum = currentPlayingAlbum else {
+            if let centered = centeredAlbum {
+                playAlbum(centered)
+            }
+            return
+        }
+        if selectedSource != playingAlbum.source {
+            selectedSource = playingAlbum.source
+        }
+        searchQuery = ""
+        if let idx = activeAlbums.firstIndex(where: { $0.id == playingAlbum.id }) {
+            selectAlbum(at: idx, animated: true)
+        }
+    }
+
     // MARK: - Playback Controls
 
     public func playAlbum(_ album: Album, startingAt track: Track? = nil) {
         guard let target = track ?? album.tracks.first else { return }
+        playbackToastMessage = nil
         playerEngine.play(track: target, in: album)
     }
 
@@ -276,7 +395,6 @@ public final class CoverFlowViewModel {
         } else if repeatMode == .all {
             playAlbum(album, startingAt: album.tracks[0])
         } else {
-            // Advance to next album if available
             let albums = activeAlbums
             if let albumIdx = albums.firstIndex(where: { $0.id == album.id }), albumIdx + 1 < albums.count {
                 let nextAlbum = albums[albumIdx + 1]
@@ -377,9 +495,7 @@ public final class CoverFlowViewModel {
         let albums = await scanner.scan(urls: urls)
         localAlbums = albums
         for album in albums {
-            if let data = album.artworkData, let img = NSImage(data: data) {
-                artworkImages[album.id] = img
-            }
+            cacheArtworkAndPalette(for: album)
         }
         isScanningLocal = false
         statusMessage = nil
@@ -412,8 +528,11 @@ public final class CoverFlowViewModel {
         do {
             let albums = try await appleMusicBridge.fetchLibraryAlbums()
             appleMusicAlbums = albums
+            for album in albums {
+                cacheArtworkAndPalette(for: album)
+            }
             if albums.isEmpty {
-                appleMusicErrorMessage = "V apke Hudba (Apple Music) sa nenašli žiadne lokálne ani pridané albumy v knižnici."
+                appleMusicErrorMessage = "V knižnici apky Hudba (Apple Music) sa nenašli žiadne albumy. Pridaj albumy do knižnice v apke Hudba alebo skontroluj povolenia v Systémových nastaveniach."
             }
             clampSelection()
             prefetchVisibleAppleMusicArtwork()
@@ -422,6 +541,18 @@ public final class CoverFlowViewModel {
         }
         isLoadingAppleMusic = false
         statusMessage = nil
+    }
+
+    public func openPrivacyAutomationSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    public func openAppleMusicApp() {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Music") {
+            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        }
     }
 
     public func prefetchVisibleAppleMusicArtwork() {
@@ -444,6 +575,7 @@ public final class CoverFlowViewModel {
                 if let data = await self.appleMusicBridge.fetchArtwork(forTrackPersistentID: pid),
                    let img = NSImage(data: data) {
                     self.artworkImages[album.id] = img
+                    self.ambientPalettes[album.id] = ArtworkColorExtractor.extractPalette(from: img)
                 }
                 self.artworkFetchInFlight.remove(album.id)
             }

@@ -9,21 +9,69 @@ struct ContentView: View {
     @ViewState private var eventMonitor: Any?
 
     var body: some View {
-        ZStack {
-            VStack(spacing: 0) {
-                TopToolbarView(viewModel: viewModel, isSearchFocused: $isSearchFocused)
+        ZStack(alignment: .top) {
+            // Full-bleed edge-to-edge 3D Cover Flow stage with dynamic ambient glow
+            CoverFlowStageView(viewModel: viewModel)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                CoverFlowStageView(viewModel: viewModel)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                ClassicPlaybackDockView(viewModel: viewModel)
+            // Collapsible unified top glossy HUD bar (iPad Music Flow layout)
+            if !viewModel.isHUDHidden {
+                UnifiedTopHUDView(viewModel: viewModel, isSearchFocused: $isSearchFocused)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            } else {
+                HStack {
+                    HiddenHUDRevealPill {
+                        viewModel.toggleHUDVisibility()
+                    }
+                    .padding(.leading, 80)
+                    .padding(.top, 10)
+                    Spacer()
+                }
+                .transition(.opacity)
             }
-            .background(Color.black)
+
+            // Transient playback error toast (e.g. if Apple Music permission needs approval)
+            if let toast = viewModel.playbackToastMessage {
+                VStack {
+                    Spacer()
+                    HStack(spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.yellow)
+                        Text(toast)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.white)
+                            .lineLimit(2)
+                        Button("Nastavenia") {
+                            viewModel.openPrivacyAutomationSettings()
+                        }
+                        .buttonStyle(ClassicGlossyButtonStyle(compact: true))
+                        Button {
+                            viewModel.playbackToastMessage = nil
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.7))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(Color.black.opacity(0.86))
+                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.22), lineWidth: 0.8))
+                    )
+                    .shadow(color: .black.opacity(0.6), radius: 12, y: 6)
+                    .padding(.bottom, 54)
+                    .padding(.horizontal, 24)
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
 
             if isDropTargeted {
-                RoundedRectangle(cornerRadius: 12)
+                RoundedRectangle(cornerRadius: 14)
                     .strokeBorder(Color(red: 0.35, green: 0.72, blue: 1.0), style: StrokeStyle(lineWidth: 3, dash: [10, 6]))
-                    .background(Color.black.opacity(0.62))
+                    .background(Color.black.opacity(0.64))
                     .overlay {
                         VStack(spacing: 10) {
                             Image(systemName: "music.note.house.fill")
@@ -38,6 +86,7 @@ struct ContentView: View {
                     .allowsHitTesting(false)
             }
         }
+        .background(Color.black)
         .preferredColorScheme(.dark)
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
             handleDroppedProviders(providers)
@@ -57,8 +106,9 @@ struct ContentView: View {
         guard eventMonitor == nil else { return }
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { event in
             if event.type == .scrollWheel {
-                // Don't hijack vertical scrolling inside a flipped album's tracklist
-                if viewModel.flippedAlbumID != nil && abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) {
+                // Don't hijack vertical scrolling inside a flipped album's tracklist or popover
+                if (viewModel.flippedAlbumID != nil || viewModel.showNowPlayingSheet)
+                    && abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) {
                     return event
                 }
                 let primaryDelta: CGFloat
@@ -75,8 +125,11 @@ struct ContentView: View {
             }
 
             if event.type == .keyDown {
-                // Command+F focuses search bar
+                // Command+F reveals HUD and focuses search bar
                 if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers?.lowercased() == "f" {
+                    if viewModel.isHUDHidden {
+                        viewModel.toggleHUDVisibility()
+                    }
                     isSearchFocused = true
                     return nil
                 }
@@ -89,6 +142,8 @@ struct ContentView: View {
                     }
                     return event
                 }
+
+                let noModifiers = event.modifierFlags.intersection([.command, .option, .control]).isEmpty
 
                 switch event.keyCode {
                 case 123: // Left arrow
@@ -103,12 +158,21 @@ struct ContentView: View {
                 case 36, 76: // Return / Enter -> Flip cover to tracklist
                     viewModel.toggleFlipCenteredAlbum()
                     return nil
-                case 34: // 'i' key -> Flip cover to tracklist (classic iOS info)
-                    if event.modifierFlags.intersection([.command, .option, .control]).isEmpty {
+                case 34: // 'i' key -> Flip cover to tracklist
+                    if noModifiers {
                         viewModel.toggleFlipCenteredAlbum()
                         return nil
                     }
-                case 53: // Escape -> unflip album
+                case 4: // 'h' key -> Hide/Show HUD bar
+                    if noModifiers {
+                        viewModel.toggleHUDVisibility()
+                        return nil
+                    }
+                case 53: // Escape -> close Now Playing or unflip album
+                    if viewModel.showNowPlayingSheet {
+                        viewModel.showNowPlayingSheet = false
+                        return nil
+                    }
                     if viewModel.flippedAlbumID != nil {
                         viewModel.toggleFlipCenteredAlbum()
                         return nil

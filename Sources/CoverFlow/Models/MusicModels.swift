@@ -1,17 +1,18 @@
 import AppKit
 import Foundation
+import SwiftUI
 
 public enum LibrarySource: String, CaseIterable, Identifiable, Sendable {
-    case local = "Lokálna hudba"
     case appleMusic = "Apple Music"
+    case local = "Lokálna hudba"
     case demo = "Ukážka"
 
     public var id: String { rawValue }
 
     public var systemImage: String {
         switch self {
-        case .local: return "folder.fill"
         case .appleMusic: return "music.note"
+        case .local: return "folder.fill"
         case .demo: return "sparkles"
         }
     }
@@ -41,7 +42,7 @@ public enum RepeatMode: String, CaseIterable, Sendable {
 
 public enum TrackSource: Hashable, Sendable {
     case localFile(URL)
-    case appleMusic(persistentID: String)
+    case appleMusic(persistentID: String, fallbackURL: URL?)
     case demo(seed: Int)
 }
 
@@ -52,6 +53,7 @@ public struct Track: Identifiable, Hashable, Sendable {
     public let albumTitle: String
     public let trackNumber: Int
     public let duration: TimeInterval
+    public let isExplicit: Bool
     public let source: TrackSource
 
     public init(
@@ -61,6 +63,7 @@ public struct Track: Identifiable, Hashable, Sendable {
         albumTitle: String,
         trackNumber: Int,
         duration: TimeInterval,
+        isExplicit: Bool = false,
         source: TrackSource
     ) {
         self.id = id
@@ -69,6 +72,7 @@ public struct Track: Identifiable, Hashable, Sendable {
         self.albumTitle = albumTitle
         self.trackNumber = trackNumber
         self.duration = duration
+        self.isExplicit = isExplicit
         self.source = source
     }
 
@@ -110,6 +114,10 @@ public struct Album: Identifiable, Sendable {
         self.appleMusicSampleTrackID = appleMusicSampleTrackID
     }
 
+    public var isExplicit: Bool {
+        tracks.contains(where: \.isExplicit)
+    }
+
     public var totalDuration: TimeInterval {
         tracks.reduce(0) { $0 + $1.duration }
     }
@@ -135,6 +143,30 @@ public struct Album: Identifiable, Sendable {
     }
 }
 
+/// Extracted ambient color palette used to illuminate the stage backdrop dynamically
+/// based on the centered album artwork (fusion of iOS 17 Apple Music glow & classic dark stage).
+public struct AmbientPalette: Equatable, Sendable {
+    public let primaryR: Double
+    public let primaryG: Double
+    public let primaryB: Double
+    public let secondaryR: Double
+    public let secondaryG: Double
+    public let secondaryB: Double
+
+    public static let classicDark = AmbientPalette(
+        primaryR: 0.14, primaryG: 0.24, primaryB: 0.44,
+        secondaryR: 0.06, secondaryG: 0.10, secondaryB: 0.20
+    )
+
+    public var primaryColor: Color {
+        Color(red: primaryR, green: primaryG, blue: primaryB)
+    }
+
+    public var secondaryColor: Color {
+        Color(red: secondaryR, green: secondaryG, blue: secondaryB)
+    }
+}
+
 public enum TimeFormatter {
     public static func format(_ seconds: TimeInterval) -> String {
         guard seconds.isFinite, seconds >= 0 else { return "0:00" }
@@ -149,7 +181,7 @@ public enum TimeFormatter {
     }
 }
 
-/// Pure layout calculations for classic iOS 6 / iTunes 3D Cover Flow.
+/// Pure layout calculations for 3D Cover Flow (calibrated fusion of iPad Music Flow & iOS 17 Cover Flow).
 public struct CoverTransform: Equatable, Sendable {
     public let xOffset: CGFloat
     public let angleDegrees: Double
@@ -160,23 +192,22 @@ public struct CoverTransform: Equatable, Sendable {
 }
 
 public enum CoverFlowLayoutMath {
-    /// Computes authentic classic Cover Flow geometry for an album at `delta = index - scrollPosition`.
+    /// Computes authentic 3D Cover Flow geometry for an album at `delta = index - scrollPosition`.
     public static func transform(for delta: CGFloat, coverSize: CGFloat) -> CoverTransform {
         let absDelta = abs(delta)
         let sign: CGFloat = delta >= 0 ? 1 : -1
 
-        // Smooth transition zone from center (-1...1) into side stacks
+        // Smooth transition zone from center (-1...1) into dramatic 3D side wings
         let sideProgress = min(absDelta, 1.0)
-        // Smoothstep easing for buttery rotation out of center
         let eased = sideProgress * sideProgress * (3.0 - 2.0 * sideProgress)
 
-        // Classic iOS/iTunes cover tilt is ~62° facing inward toward the viewer
-        let maxAngle: Double = 62.0
+        // Authentic inward cover tilt (~60° matches both iPad Music Flow & iOS 17 concept)
+        let maxAngle: Double = 60.0
         let angleDegrees = Double(-sign) * maxAngle * Double(eased)
 
-        // Horizontal spacing: generous gap next to centered album, tight overlapping stack further out
-        let centerGap = coverSize * 0.78
-        let stackSpacing = coverSize * 0.25
+        // Tighter, dramatic fanning wings flanking a commanding centered hero cover
+        let centerGap = coverSize * 0.72
+        let stackSpacing = coverSize * 0.26
         let xOffset: CGFloat
         if absDelta <= 1.0 {
             xOffset = sign * centerGap * eased
@@ -184,15 +215,15 @@ public enum CoverFlowLayoutMath {
             xOffset = sign * (centerGap + (absDelta - 1.0) * stackSpacing)
         }
 
-        // Center cover pops forward (1.0), side covers recede slightly (0.82 -> 0.74)
-        let baseScale: CGFloat = 1.0 - 0.18 * eased
-        let depthDecay: CGFloat = max(0, (absDelta - 1.0)) * 0.014
-        let scale = max(0.68, baseScale - depthDecay)
+        // Hero cover pops boldly forward (1.0), side covers recede cleanly into depth
+        let baseScale: CGFloat = 1.0 - 0.16 * eased
+        let depthDecay: CGFloat = max(0, (absDelta - 1.0)) * 0.016
+        let scale = max(0.66, baseScale - depthDecay)
 
-        // Proper back-to-front painter's order (center on top)
+        // Back-to-front painter's order (center on top)
         let zIndex = 1000.0 - Double(absDelta) * 10.0
 
-        // Fade distant covers gently into the dark stage beyond 7 positions
+        // Fade distant covers softly into the dark stage edges beyond 7 positions
         let opacity: Double
         if absDelta > 8.5 {
             opacity = 0.0
@@ -202,8 +233,8 @@ public enum CoverFlowLayoutMath {
             opacity = 1.0
         }
 
-        // Subtle shading on angled side covers (simulates classic iOS overhead spotlight)
-        let dimming = min(0.58, Double(eased) * 0.24 + Double(max(0, absDelta - 1.0)) * 0.055)
+        // Depth shading on angled covers (preserves rich color while giving 3D separation)
+        let dimming = min(0.56, Double(eased) * 0.20 + Double(max(0, absDelta - 1.0)) * 0.055)
 
         return CoverTransform(
             xOffset: xOffset,

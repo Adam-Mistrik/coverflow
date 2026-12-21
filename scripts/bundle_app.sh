@@ -27,8 +27,12 @@ mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 cp "$BIN_PATH" "$MACOS_DIR/${APP_NAME}"
 chmod +x "$MACOS_DIR/${APP_NAME}"
 
-# Generate glossy CoverFlow app icon (.icns)
-swift "$ROOT_DIR/scripts/make_icon.swift" "$RESOURCES_DIR/AppIcon.icns"
+# Copy custom AppIcon.icns from Resources (fallback to generator if missing)
+if [[ -f "$ROOT_DIR/Resources/AppIcon.icns" ]]; then
+    cp "$ROOT_DIR/Resources/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
+else
+    swift "$ROOT_DIR/scripts/make_icon.swift" "$RESOURCES_DIR/AppIcon.icns"
+fi
 
 cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -52,17 +56,26 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>1.1.0</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>2</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSAppleMusicUsageDescription</key>
+    <string>CoverFlow potrebuje prístup k tvojej hudobnej knižnici Apple Music, aby mohol zobraziť obaly albumov a zoznamy skladieb.</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>CoverFlow potrebuje prístup k apke Hudba (Apple Music), aby mohol načítať tvoju knižnicu albumov a ovládať prehrávanie.</string>
+    <string>CoverFlow potrebuje povolenie ovládať aplikáciu Hudba (Apple Music) na spúšťanie skladieb a synchronizáciu prehrávania.</string>
 </dict>
 </plist>
 EOF
 
+# Ad-hoc sign so macOS TCC reliably prompts and remembers Apple Music & Automation permissions
+if command -v codesign >/dev/null 2>&1; then
+    echo "==> Ad-hoc code signing ${BUNDLE_DIR}..."
+    codesign --force --deep --sign - "$BUNDLE_DIR" 2>/dev/null || true
+fi
+
+touch "$BUNDLE_DIR"
 echo "==> Done! App bundle ready at: ${BUNDLE_DIR}"
