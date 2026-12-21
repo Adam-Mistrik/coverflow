@@ -1,9 +1,8 @@
 import SwiftUI
 
 /// High-performance 120fps 3D Cover Flow stage on deep pure black:
-/// - Virtualizes ±6 covers with stable `album.id` identity and Metal-rasterized cards
-/// - Apple Garamond ITC style editorial typography & sharp angular chrome
-/// - Never interrupts trackpad momentum scrolling
+/// - Disables horizontal stage drag while an album's tracklist is flipped open so tracklist scrolling is 100% smooth
+/// - Double-clicking any album opens the full-screen Apple Music Album + Lyrics Focus View
 struct CoverFlowStageView: View {
     @Bindable var viewModel: CoverFlowViewModel
     @ViewState private var dragStartPosition: CGFloat?
@@ -19,6 +18,7 @@ struct CoverFlowStageView: View {
             let albums = viewModel.activeAlbums
             let palette = viewModel.activeAmbientPalette
             let isVinylVisible = (viewModel.vinylAlbumID != nil)
+            let isAnyFlipped = (viewModel.flippedAlbumID != nil)
 
             ZStack {
                 stageBackdrop(palette: palette, coverSize: coverSize, stageHeight: stageHeight)
@@ -61,7 +61,7 @@ struct CoverFlowStageView: View {
                                 },
                                 onDoubleTapCover: {
                                     viewModel.selectAlbum(at: index, animated: true)
-                                    viewModel.playAlbum(album)
+                                    viewModel.openAlbumFocus(album)
                                 },
                                 onTapTopForVinyl: {
                                     viewModel.toggleVinylCenteredAlbum()
@@ -95,18 +95,22 @@ struct CoverFlowStageView: View {
                     .frame(width: stageWidth, height: stageHeight)
                     .contentShape(Rectangle())
                     .gesture(
-                        DragGesture(minimumDistance: 10)
+                        DragGesture(minimumDistance: 12)
                             .onChanged { value in
+                                guard !isAnyFlipped else { return }
                                 if dragStartPosition == nil {
                                     dragStartPosition = viewModel.scrollPosition
-                                    viewModel.flippedAlbumID = nil
                                     viewModel.vinylAlbumID = nil
                                 }
                                 guard let start = dragStartPosition else { return }
                                 let sensitivity = max(coverSize * 0.52, 115)
                                 let rawTarget = start - (value.translation.width / sensitivity)
                                 let clamped = max(0, min(CGFloat(albums.count - 1), rawTarget))
-                                viewModel.scrollPosition = clamped
+                                var t = Transaction()
+                                t.disablesAnimations = true
+                                withTransaction(t) {
+                                    viewModel.scrollPosition = clamped
+                                }
                                 let nearest = Int(clamped.rounded())
                                 if nearest != viewModel.currentIndex {
                                     viewModel.currentIndex = nearest
@@ -114,6 +118,10 @@ struct CoverFlowStageView: View {
                                 }
                             }
                             .onEnded { value in
+                                guard !isAnyFlipped, dragStartPosition != nil else {
+                                    dragStartPosition = nil
+                                    return
+                                }
                                 let sensitivity = max(coverSize * 0.52, 115)
                                 let predictedDelta = -(value.predictedEndTranslation.width - value.translation.width) / (sensitivity * 1.45)
                                 let projected = viewModel.scrollPosition + predictedDelta
@@ -199,10 +207,10 @@ struct CoverFlowStageView: View {
         let isCenteredPlaying = (viewModel.currentPlayingAlbum?.id == album.id)
         let activeTrack = isCenteredPlaying ? viewModel.currentTrack : nil
 
-        return VStack(spacing: 2) {
+        return VStack(spacing: 3) {
             HStack(spacing: 7) {
                 Text(album.title)
-                    .font(AppTypography.font(21, bold: true))
+                    .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.95), radius: 5, y: 1)
                     .lineLimit(1)
@@ -213,8 +221,8 @@ struct CoverFlowStageView: View {
             }
 
             Text(album.artist)
-                .font(AppTypography.font(16, italic: true))
-                .foregroundStyle(Color.white.opacity(0.78))
+                .font(.system(size: 13.5, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.76))
                 .shadow(color: .black.opacity(0.9), radius: 4, y: 1)
                 .lineLimit(1)
 
@@ -226,26 +234,26 @@ struct CoverFlowStageView: View {
                             .foregroundStyle(.white)
                             .frame(width: 12)
                         Text(activeTrack.title)
-                            .font(AppTypography.font(13.5))
+                            .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(Color.white.opacity(0.88))
                             .lineLimit(1)
                     }
                 } else {
                     Text(album.subtitleSummary)
-                        .font(AppTypography.font(13))
+                        .font(.system(size: 11))
                         .foregroundStyle(Color.white.opacity(0.50))
                 }
 
                 if !viewModel.activeAlbums.isEmpty {
                     Text("\(viewModel.currentIndex + 1) / \(viewModel.activeAlbums.count)")
-                        .font(AppTypography.monoDigits(12))
+                        .font(.system(size: 10, weight: .medium).monospacedDigit())
                         .foregroundStyle(Color.white.opacity(0.52))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1)
                         .background(Rectangle().fill(Color.white.opacity(0.08)))
                 }
             }
-            .frame(height: 19)
+            .frame(height: 18)
         }
         .padding(.horizontal, 24)
     }
@@ -257,14 +265,14 @@ struct CoverFlowStageView: View {
                     .controlSize(.large)
                     .tint(.white)
                 Text(viewModel.statusMessage ?? "Načítavam…")
-                    .font(AppTypography.font(16))
+                    .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(Color(white: 0.78))
             } else if !viewModel.searchQuery.isEmpty {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 40, weight: .light))
                     .foregroundStyle(Color(white: 0.48))
                 Text("Nenašli sa žiadne albumy pre „\(viewModel.searchQuery)“")
-                    .font(AppTypography.font(18, bold: true))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
                 Button("Vymazať hľadanie") {
                     viewModel.searchQuery = ""
@@ -275,10 +283,10 @@ struct CoverFlowStageView: View {
                     .font(.system(size: 48, weight: .light))
                     .foregroundStyle(Color(white: 0.50))
                 Text("Pridaj priečinok s tvojou hudbou")
-                    .font(AppTypography.font(21, bold: true))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.white)
                 Text("Podporuje MP3, M4A, FLAC, WAV a AIFF — alebo priečinok jednoducho potiahni do okna.")
-                    .font(AppTypography.font(14.5))
+                    .font(.system(size: 12.5))
                     .foregroundStyle(Color(white: 0.64))
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 420)
@@ -300,17 +308,17 @@ struct CoverFlowStageView: View {
                     .font(.system(size: 48, weight: .light))
                     .foregroundStyle(Color(white: 0.52))
                 Text("Prepojenie s Apple Music")
-                    .font(AppTypography.font(21, bold: true))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.white)
                 if let err = viewModel.appleMusicErrorMessage {
                     Text(err)
-                        .font(AppTypography.font(14))
+                        .font(.system(size: 12.5))
                         .foregroundStyle(Color(red: 1.0, green: 0.68, blue: 0.60))
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 460)
                 } else {
                     Text("Načítaj albumy a obaly priamo z tvojej knižnice v macOS apke Hudba.")
-                        .font(AppTypography.font(14.5))
+                        .font(.system(size: 12.5))
                         .foregroundStyle(Color(white: 0.64))
                 }
                 HStack(spacing: 10) {

@@ -62,6 +62,7 @@ public final class CoverFlowViewModel {
     public var isHUDHidden: Bool = false
     public var isAmbientGlowEnabled: Bool = true
     public var showNowPlayingSheet: Bool = false
+    public var focusedAlbum: Album? = nil
     public var showLyricsPanel: Bool = false {
         didSet {
             if showLyricsPanel {
@@ -87,7 +88,7 @@ public final class CoverFlowViewModel {
     public var currentTrack: Track? = nil {
         didSet {
             if oldValue?.id != currentTrack?.id {
-                if showLyricsPanel {
+                if showLyricsPanel || focusedAlbum != nil {
                     loadLyricsForActiveTrack()
                 } else {
                     currentLyrics = nil
@@ -295,9 +296,13 @@ public final class CoverFlowViewModel {
     }
 
     public var activeAmbientPalette: AmbientPalette {
-        guard isAmbientGlowEnabled, let album = centeredAlbum else {
+        guard isAmbientGlowEnabled, let album = focusedAlbum ?? centeredAlbum else {
             return .classicDark
         }
+        return ambientPalette(for: album)
+    }
+
+    public func ambientPalette(for album: Album) -> AmbientPalette {
         if let cached = ambientPalettes[album.id] {
             return cached
         }
@@ -464,6 +469,29 @@ public final class CoverFlowViewModel {
         }
     }
 
+    /// Opens Apple Music-style full-screen Album + Live Lyrics split view (triggered by double-clicking an album).
+    public func openAlbumFocus(_ album: Album) {
+        flippedAlbumID = nil
+        vinylAlbumID = nil
+        showLyricsPanel = false
+        showNowPlayingSheet = false
+
+        if currentPlayingAlbum?.id != album.id || currentTrack == nil {
+            playAlbum(album)
+        }
+
+        withAnimation(.easeInOut(duration: 0.30)) {
+            focusedAlbum = album
+        }
+        loadLyricsForActiveTrack()
+    }
+
+    public func closeAlbumFocus() {
+        withAnimation(.easeInOut(duration: 0.26)) {
+            focusedAlbum = nil
+        }
+    }
+
     public func jumpToNowPlayingAlbum() {
         guard let playingAlbum = currentPlayingAlbum else {
             if let centered = centeredAlbum {
@@ -483,7 +511,13 @@ public final class CoverFlowViewModel {
     // MARK: - Lyrics Loading
 
     public var lyricsTargetTrack: Track? {
-        currentTrack ?? centeredAlbum?.tracks.first
+        if let focused = focusedAlbum {
+            if currentPlayingAlbum?.id == focused.id, let currentTrack {
+                return currentTrack
+            }
+            return focused.tracks.first
+        }
+        return currentTrack ?? centeredAlbum?.tracks.first
     }
 
     public func loadLyricsForActiveTrack(forceRefresh: Bool = false) {

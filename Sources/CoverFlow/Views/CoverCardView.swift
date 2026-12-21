@@ -2,9 +2,10 @@ import AppKit
 import SwiftUI
 
 /// Renders a single sharp square album cover in 3D space with:
-/// - Metal-rasterized (`.drawingGroup()`) artwork + mirror reflection for locked 120fps scrolling
+/// - Metal-rasterized artwork + mirror reflection for locked 120fps scrolling
 /// - Pull-out spinning 12-inch vinyl LP when clicking the top edge of the centered cover
-/// - 180-degree Y-axis flip to the sharp deep-black Apple Garamond tracklist card
+/// - 180-degree Y-axis flip to a reliably scrollable deep-black tracklist card
+/// - Double-click to open the full Apple Music Album + Lyrics Focus View
 struct CoverCardView: View {
     let album: Album
     let artworkImage: NSImage?
@@ -45,7 +46,6 @@ struct CoverCardView: View {
     var body: some View {
         VStack(spacing: 3) {
             ZStack {
-                // Mount VinylDiscView ONLY when actually peeking or pulled out -> zero TimelineView cost during scrolling!
                 if isCentered && !isFlipped && (isVinylOut || isHoveringTopEdge) {
                     VinylDiscView(
                         album: album,
@@ -67,12 +67,18 @@ struct CoverCardView: View {
                     .help(isVinylOut ? "Klikni na vinyl pre Prehrať / Pozastaviť" : "Klikni na vrch albumu pre vytiahnutie vinylu (V)")
                 }
 
-                // Sharp square Album Sleeve Front + Flipped Tracklist Back
+                // Render AlbumTracklistBackView WITHOUT nested 3D perspective distortion once flipped
+                // so macOS NSScrollView wheel/trackpad scrolling inside the tracklist works 100% natively!
                 ZStack {
-                    frontFace
-                        .opacity(flipAngle < 90 ? 1 : 0)
-
-                    if isCentered && isFlipped {
+                    if !(isCentered && isFlipped) {
+                        frontFace
+                            .rotation3DEffect(
+                                .degrees(flipAngle),
+                                axis: (x: 0, y: 1, z: 0),
+                                perspective: 0.48
+                            )
+                            .transition(.opacity)
+                    } else {
                         AlbumTracklistBackView(
                             album: album,
                             artworkImage: artworkImage,
@@ -82,16 +88,13 @@ struct CoverCardView: View {
                             onSelectTrack: onSelectTrack,
                             onFlipBack: onFlipToggle
                         )
-                        .rotation3DEffect(.degrees(180), axis: (x: 0, y: 1, z: 0))
-                        .opacity(flipAngle >= 90 ? 1 : 0)
+                        .transition(.asymmetric(
+                            insertion: .opacity.combined(with: .scale(scale: 0.96)),
+                            removal: .opacity
+                        ))
                     }
                 }
                 .frame(width: size, height: size)
-                .rotation3DEffect(
-                    .degrees(flipAngle),
-                    axis: (x: 0, y: 1, z: 0),
-                    perspective: 0.48
-                )
                 .shadow(
                     color: .black.opacity(isCentered ? 0.82 : 0.55),
                     radius: isCentered ? 20 : 8,
@@ -101,7 +104,6 @@ struct CoverCardView: View {
             }
             .frame(width: size, height: size)
 
-            // Metal-cached crisp sharp mirror reflection underneath
             reflectionFace
                 .frame(width: size, height: size * 0.44, alignment: .top)
                 .clipped()
@@ -117,7 +119,6 @@ struct CoverCardView: View {
 
     private var frontFace: some View {
         ZStack {
-            // Static artwork + shading rasterized as a single Metal quad for silky 120fps scrolling
             ZStack {
                 coverArtworkContent
                     .frame(width: size, height: size)
@@ -130,7 +131,6 @@ struct CoverCardView: View {
             .drawingGroup(opaque: true)
             .allowsHitTesting(false)
 
-            // Centered cover interactive zones (top 24% -> vinyl, bottom 76% -> flip / play)
             if isCentered {
                 VStack(spacing: 0) {
                     ZStack(alignment: .top) {
@@ -139,17 +139,19 @@ struct CoverCardView: View {
                             .onHover { hovering in
                                 isHoveringTopEdge = hovering
                             }
-                            .onTapGesture {
+                            .onTapGesture(count: 2) {
+                                onDoubleTapCover()
+                            }
+                            .onTapGesture(count: 1) {
                                 onTapTopForVinyl()
                             }
 
                         HStack {
-                            // Sharp square Playing indicator (opacity only -> zero layout jump!)
                             HStack(spacing: 5) {
                                 Image(systemName: "waveform")
                                     .font(.system(size: 10, weight: .bold))
                                 Text("Hrá")
-                                    .font(AppTypography.font(12, bold: true))
+                                    .font(.system(size: 10.5, weight: .semibold))
                             }
                             .foregroundStyle(.white)
                             .padding(.horizontal, 8)
@@ -160,12 +162,11 @@ struct CoverCardView: View {
 
                             Spacer()
 
-                            // Sharp Vinyl hint tag on top-edge hover
                             HStack(spacing: 4) {
                                 Image(systemName: "opticaldisc")
                                     .font(.system(size: 10, weight: .semibold))
                                 Text(isVinylOut ? "Zasunúť" : "Vinyl")
-                                    .font(AppTypography.font(12, bold: true))
+                                    .font(.system(size: 10.5, weight: .semibold))
                             }
                             .foregroundStyle(.white)
                             .padding(.horizontal, 8)
@@ -198,7 +199,7 @@ struct CoverCardView: View {
                         }
                         .buttonStyle(.plain)
                         .padding(11)
-                        .help("Otočiť album a zobraziť zoznam skladieb (Enter)")
+                        .help("Zobraziť zoznam skladieb (Enter)")
                     }
                     .frame(maxHeight: .infinity)
                 }
@@ -255,7 +256,7 @@ struct CoverCardView: View {
     }
 }
 
-/// Razor-sharp pure black flipped album tracklist card set in Apple Garamond style.
+/// Deep pure-black sharp album tracklist card with 100% native vertical scrolling.
 struct AlbumTracklistBackView: View {
     let album: Album
     let artworkImage: NSImage?
@@ -285,7 +286,7 @@ struct AlbumTracklistBackView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(album.title)
-                            .font(AppTypography.font(16, bold: true))
+                            .font(.system(size: 13.5, weight: .bold))
                             .foregroundStyle(.white)
                             .lineLimit(1)
                         if album.isExplicit {
@@ -293,11 +294,11 @@ struct AlbumTracklistBackView: View {
                         }
                     }
                     Text(album.artist)
-                        .font(AppTypography.font(13.5, italic: true))
-                        .foregroundStyle(Color(white: 0.78))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color(white: 0.76))
                         .lineLimit(1)
                     Text(album.subtitleSummary)
-                        .font(AppTypography.font(11.5))
+                        .font(.system(size: 10.5))
                         .foregroundStyle(Color(white: 0.50))
                         .lineLimit(1)
                 }
@@ -306,8 +307,8 @@ struct AlbumTracklistBackView: View {
 
                 Button(action: onFlipBack) {
                     Image(systemName: "arrow.uturn.backward")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.82))
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.84))
                         .frame(width: 28, height: 28)
                         .background(Rectangle().fill(Color.white.opacity(0.08)))
                 }
@@ -323,7 +324,7 @@ struct AlbumTracklistBackView: View {
                 .frame(height: 0.6)
 
             ScrollView(.vertical, showsIndicators: true) {
-                LazyVStack(spacing: 0) {
+                VStack(spacing: 0) {
                     ForEach(Array(album.tracks.enumerated()), id: \.element.id) { index, track in
                         let isActive = (playingTrackID == track.id)
                         let isHovered = (hoveredTrackID == track.id)
@@ -339,14 +340,14 @@ struct AlbumTracklistBackView: View {
                                             .foregroundStyle(.white)
                                     } else {
                                         Text("\(track.trackNumber)")
-                                            .font(AppTypography.monoDigits(12.5))
+                                            .font(.system(size: 11, weight: .medium).monospacedDigit())
                                             .foregroundStyle(Color(white: 0.48))
                                     }
                                 }
                                 .frame(width: 22, alignment: .trailing)
 
                                 Text(track.title)
-                                    .font(AppTypography.font(14.5, bold: isActive))
+                                    .font(.system(size: 12.5, weight: isActive ? .semibold : .regular))
                                     .foregroundStyle(isActive ? .white : .white.opacity(0.88))
                                     .lineLimit(1)
 
@@ -357,11 +358,11 @@ struct AlbumTracklistBackView: View {
                                 Spacer(minLength: 6)
 
                                 Text(track.formattedDuration)
-                                    .font(AppTypography.monoDigits(12.5))
+                                    .font(.system(size: 11).monospacedDigit())
                                     .foregroundStyle(Color(white: 0.56))
                             }
                             .padding(.horizontal, 12)
-                            .padding(.vertical, 7.5)
+                            .padding(.vertical, 8)
                             .background(rowBackground(index: index, isActive: isActive, isHovered: isHovered))
                             .contentShape(Rectangle())
                         }
@@ -376,6 +377,7 @@ struct AlbumTracklistBackView: View {
                     }
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(width: size, height: size)
         .background(Color.black)
@@ -396,7 +398,7 @@ struct AlbumTracklistBackView: View {
 struct ExplicitBadgeView: View {
     var body: some View {
         Text("E")
-            .font(AppTypography.font(10, bold: true))
+            .font(.system(size: 9, weight: .bold))
             .foregroundStyle(Color.black)
             .padding(.horizontal, 4)
             .padding(.vertical, 1)
@@ -404,7 +406,7 @@ struct ExplicitBadgeView: View {
     }
 }
 
-/// Deep pure-black fallback album sleeve set in Apple Garamond style.
+/// Deep pure-black fallback album sleeve.
 struct PlaceholderArtworkView: View {
     let title: String
     let artist: String
@@ -427,12 +429,12 @@ struct PlaceholderArtworkView: View {
                     .foregroundStyle(Color.white.opacity(0.42))
                 VStack(spacing: 4) {
                     Text(title)
-                        .font(AppTypography.font(16, bold: true))
+                        .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.88))
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
                     Text(artist)
-                        .font(AppTypography.font(13.5, italic: true))
+                        .font(.system(size: 11.5))
                         .foregroundStyle(.white.opacity(0.55))
                         .lineLimit(1)
                 }

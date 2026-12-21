@@ -10,12 +10,21 @@ struct ContentView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            // Full-bleed edge-to-edge 3D Cover Flow stage with dynamic ambient glow
+            // Full-bleed edge-to-edge 3D Cover Flow stage with deep true black
             CoverFlowStageView(viewModel: viewModel)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .opacity(viewModel.focusedAlbum == nil ? 1.0 : 0.0)
+                .allowsHitTesting(viewModel.focusedAlbum == nil)
 
-            // Sliding Apple Music-style Synced Lyrics panel on the right
-            if viewModel.showLyricsPanel {
+            // Full-screen Apple Music-style Album + Live Lyrics Focus View (double-click on album)
+            if let focused = viewModel.focusedAlbum {
+                AlbumFocusView(viewModel: viewModel, album: focused, progress: viewModel.progress)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
+            }
+
+            // Sliding Apple Music-style Synced Lyrics side panel (when in Cover Flow mode)
+            if viewModel.showLyricsPanel && viewModel.focusedAlbum == nil {
                 HStack {
                     Spacer()
                     LyricsOverlayView(viewModel: viewModel, progress: viewModel.progress)
@@ -50,7 +59,7 @@ struct ContentView: View {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(.yellow)
                         Text(toast)
-                            .font(AppTypography.font(14))
+                            .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.white)
                             .lineLimit(2)
                         Button("Nastavenia") {
@@ -89,7 +98,7 @@ struct ContentView: View {
                                 .font(.system(size: 46))
                                 .foregroundStyle(.white)
                             Text("Pusti priečinok alebo audio súbory pre pridanie do CoverFlow")
-                                .font(AppTypography.font(19, bold: true))
+                                .font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(.white)
                         }
                     }
@@ -117,9 +126,11 @@ struct ContentView: View {
         guard eventMonitor == nil else { return }
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { event in
             if event.type == .scrollWheel {
-                // Allow vertical scrolling inside flipped album tracklist, Lyrics panel, or Now Playing popover
-                if (viewModel.flippedAlbumID != nil || viewModel.showNowPlayingSheet || viewModel.showLyricsPanel)
-                    && abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) {
+                // Never hijack scroll wheel/trackpad when reading/scrolling tracklist, Lyrics, Focus View, or Now Playing!
+                if viewModel.flippedAlbumID != nil
+                    || viewModel.showNowPlayingSheet
+                    || viewModel.showLyricsPanel
+                    || viewModel.focusedAlbum != nil {
                     return event
                 }
 
@@ -199,17 +210,21 @@ struct ContentView: View {
                 let noModifiers = mods.isEmpty
 
                 switch event.keyCode {
-                case 123 where noModifiers: // Left arrow -> previous album
-                    viewModel.stepAlbum(by: -1)
-                    return nil
-                case 124 where noModifiers: // Right arrow -> next album
-                    viewModel.stepAlbum(by: 1)
-                    return nil
+                case 123 where noModifiers: // Left arrow -> previous album (only in CoverFlow)
+                    if viewModel.focusedAlbum == nil {
+                        viewModel.stepAlbum(by: -1)
+                        return nil
+                    }
+                case 124 where noModifiers: // Right arrow -> next album (only in CoverFlow)
+                    if viewModel.focusedAlbum == nil {
+                        viewModel.stepAlbum(by: 1)
+                        return nil
+                    }
                 case 49 where noModifiers: // Space -> Play / Pause
                     viewModel.togglePlayPause()
                     return nil
                 case 36, 76: // Return / Enter -> Flip cover to tracklist
-                    if noModifiers {
+                    if noModifiers && viewModel.focusedAlbum == nil {
                         viewModel.toggleFlipCenteredAlbum()
                         return nil
                     }
@@ -219,9 +234,13 @@ struct ContentView: View {
                 case 125 where noModifiers: // Down arrow -> Volume down
                     viewModel.volume = max(0.0, viewModel.volume - 0.08)
                     return nil
-                case 53: // Escape -> close overlays / unflip / tuck vinyl
+                case 53: // Escape -> exit Focus View / close overlays / unflip / tuck vinyl
                     if viewModel.showNowPlayingSheet {
                         viewModel.showNowPlayingSheet = false
+                        return nil
+                    }
+                    if viewModel.focusedAlbum != nil {
+                        viewModel.closeAlbumFocus()
                         return nil
                     }
                     if viewModel.showLyricsPanel {

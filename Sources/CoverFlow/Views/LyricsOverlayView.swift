@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Sharp, deep-black synced Lyrics panel set in Apple Garamond ITC typography.
+/// Sharp, deep-black synced Lyrics side panel using clean SF Pro typography.
 struct LyricsOverlayView: View {
     @Bindable var viewModel: CoverFlowViewModel
     let progress: PlaybackProgress
@@ -22,17 +22,17 @@ struct LyricsOverlayView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(track?.title ?? "Text piesne")
-                        .font(AppTypography.font(16, bold: true))
+                        .font(.system(size: 13.5, weight: .bold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     Text(track?.artist ?? "Vyber skladbu")
-                        .font(AppTypography.font(13.5, italic: true))
+                        .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(.white.opacity(0.72))
                         .lineLimit(1)
                     if let source = viewModel.currentLyrics?.sourceLabel {
                         Text(source)
-                            .font(AppTypography.font(11))
-                            .foregroundStyle(.white.opacity(0.48))
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.46))
                     }
                 }
 
@@ -76,7 +76,7 @@ struct LyricsOverlayView: View {
                         .controlSize(.regular)
                         .tint(.white)
                     Text("Hľadám text piesne…")
-                        .font(AppTypography.font(15))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.white.opacity(0.72))
                     Spacer()
                 }
@@ -100,10 +100,10 @@ struct LyricsOverlayView: View {
                         .font(.system(size: 36, weight: .light))
                         .foregroundStyle(.white.opacity(0.36))
                     Text("Text piesne sa nenašiel")
-                        .font(AppTypography.font(17, bold: true))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.90))
                     Text("Pre túto skladbu neboli nájdené vložené ani online texty (LRCLIB).")
-                        .font(AppTypography.font(13.5))
+                        .font(.system(size: 11.5))
                         .foregroundStyle(.white.opacity(0.54))
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 24)
@@ -157,7 +157,7 @@ private struct LyricsLinesScrollView: View {
                             }
                         } label: {
                             Text(line.text)
-                                .font(AppTypography.font(isActive ? 22.5 : 19, bold: isActive))
+                                .font(.system(size: isActive ? 19.5 : 16.5, weight: isActive ? .bold : .semibold))
                                 .foregroundStyle(
                                     isActive
                                         ? Color.white

@@ -486,11 +486,11 @@ public enum DemoLibraryProvider {
         }
 
         let titleAttrs: [NSAttributedString.Key: Any] = [
-            .font: AppTypography.nsFont(size: 42, bold: true),
+            .font: NSFont.systemFont(ofSize: 36, weight: .bold),
             .foregroundColor: textColor
         ]
         let artistAttrs: [NSAttributedString.Key: Any] = [
-            .font: AppTypography.nsFont(size: 24, italic: true),
+            .font: NSFont.systemFont(ofSize: 21, weight: .medium),
             .foregroundColor: subColor
         ]
 
