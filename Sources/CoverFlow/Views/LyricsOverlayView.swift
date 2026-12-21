@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Apple Music-inspired translucent frosted Lyrics panel with live synced line highlighting,
-/// smooth auto-scroll, and click-any-line-to-seek interactivity.
+/// Sharp, deep-black synced Lyrics panel set in Apple Garamond ITC typography.
 struct LyricsOverlayView: View {
     @Bindable var viewModel: CoverFlowViewModel
     let progress: PlaybackProgress
@@ -11,7 +10,6 @@ struct LyricsOverlayView: View {
         let track = viewModel.lyricsTargetTrack
 
         VStack(spacing: 0) {
-            // Header
             HStack(spacing: 10) {
                 if let album = viewModel.currentPlayingAlbum ?? viewModel.centeredAlbum,
                    let img = viewModel.artworkImage(for: album) {
@@ -19,22 +17,22 @@ struct LyricsOverlayView: View {
                         .resizable()
                         .aspectRatio(contentMode: .fill)
                         .frame(width: 42, height: 42)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .clipped()
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(track?.title ?? "Text piesne")
-                        .font(.system(size: 13.5, weight: .bold))
+                        .font(AppTypography.font(16, bold: true))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     Text(track?.artist ?? "Vyber skladbu")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.68))
+                        .font(AppTypography.font(13.5, italic: true))
+                        .foregroundStyle(.white.opacity(0.72))
                         .lineLimit(1)
                     if let source = viewModel.currentLyrics?.sourceLabel {
                         Text(source)
-                            .font(.system(size: 9.5, weight: .medium))
-                            .foregroundStyle(Color(red: 0.50, green: 0.80, blue: 1.0).opacity(0.85))
+                            .font(AppTypography.font(11))
+                            .foregroundStyle(.white.opacity(0.48))
                     }
                 }
 
@@ -45,9 +43,9 @@ struct LyricsOverlayView: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.76))
+                        .foregroundStyle(.white.opacity(0.82))
                         .frame(width: 28, height: 28)
-                        .background(Circle().fill(Color.white.opacity(0.08)))
+                        .background(Rectangle().fill(Color.white.opacity(0.08)))
                 }
                 .buttonStyle(.plain)
                 .help("Znova načítať text piesne")
@@ -56,10 +54,10 @@ struct LyricsOverlayView: View {
                     viewModel.toggleLyricsPanel()
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.76))
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.82))
                         .frame(width: 28, height: 28)
-                        .background(Circle().fill(Color.white.opacity(0.08)))
+                        .background(Rectangle().fill(Color.white.opacity(0.08)))
                 }
                 .buttonStyle(.plain)
                 .help("Zavrieť text piesne (L / Esc)")
@@ -69,9 +67,8 @@ struct LyricsOverlayView: View {
 
             Rectangle()
                 .fill(Color.white.opacity(0.10))
-                .frame(height: 0.8)
+                .frame(height: 0.6)
 
-            // Body
             if viewModel.isLoadingLyrics {
                 VStack(spacing: 12) {
                     Spacer()
@@ -79,8 +76,8 @@ struct LyricsOverlayView: View {
                         .controlSize(.regular)
                         .tint(.white)
                     Text("Hľadám text piesne…")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.70))
+                        .font(AppTypography.font(15))
+                        .foregroundStyle(.white.opacity(0.72))
                     Spacer()
                 }
                 .frame(maxWidth: .infinity)
@@ -103,10 +100,10 @@ struct LyricsOverlayView: View {
                         .font(.system(size: 36, weight: .light))
                         .foregroundStyle(.white.opacity(0.36))
                     Text("Text piesne sa nenašiel")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.86))
+                        .font(AppTypography.font(17, bold: true))
+                        .foregroundStyle(.white.opacity(0.90))
                     Text("Pre túto skladbu neboli nájdené vložené ani online texty (LRCLIB).")
-                        .font(.system(size: 11.5))
+                        .font(AppTypography.font(13.5))
                         .foregroundStyle(.white.opacity(0.54))
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 24)
@@ -122,17 +119,16 @@ struct LyricsOverlayView: View {
         .frame(width: 345)
         .background(
             ZStack {
-                Color.black.opacity(0.92)
+                Color.black.opacity(0.95)
                 RadialGradient(
-                    colors: [palette.primaryColor.opacity(0.14), Color.black.opacity(0.96)],
+                    colors: [palette.primaryColor.opacity(0.12), Color.black],
                     center: .topLeading,
                     startRadius: 10,
-                    endRadius: 340
+                    endRadius: 320
                 )
             }
         )
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .shadow(color: .black.opacity(0.85), radius: 28, x: -6, y: 12)
+        .shadow(color: .black.opacity(0.90), radius: 28, x: -6, y: 12)
     }
 }
 
@@ -149,7 +145,7 @@ private struct LyricsLinesScrollView: View {
 
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: 14) {
+                LazyVStack(alignment: .leading, spacing: 15) {
                     ForEach(Array(lyrics.lines.enumerated()), id: \.element.id) { idx, line in
                         let isActive = (activeIndex == idx)
                         let isPast = (activeIndex != nil && idx < (activeIndex ?? 0))
@@ -161,13 +157,13 @@ private struct LyricsLinesScrollView: View {
                             }
                         } label: {
                             Text(line.text)
-                                .font(.system(size: isActive ? 19 : 16.5, weight: isActive ? .bold : .semibold))
+                                .font(AppTypography.font(isActive ? 22.5 : 19, bold: isActive))
                                 .foregroundStyle(
                                     isActive
                                         ? Color.white
-                                        : Color.white.opacity(isHovered ? 0.85 : (isPast ? 0.34 : 0.56))
+                                        : Color.white.opacity(isHovered ? 0.88 : (isPast ? 0.32 : 0.56))
                                 )
-                                .shadow(color: isActive ? .white.opacity(0.28) : .clear, radius: 8)
+                                .shadow(color: isActive ? .white.opacity(0.24) : .clear, radius: 8)
                                 .multilineTextAlignment(.leading)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.vertical, 2)
@@ -186,7 +182,7 @@ private struct LyricsLinesScrollView: View {
             }
             .onChange(of: activeIndex) { _, newIdx in
                 guard let newIdx, newIdx < lyrics.lines.count else { return }
-                withAnimation(.easeInOut(duration: 0.45)) {
+                withAnimation(.easeInOut(duration: 0.42)) {
                     proxy.scrollTo(lyrics.lines[newIdx].id, anchor: .center)
                 }
             }

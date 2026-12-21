@@ -346,15 +346,29 @@ public final class CoverFlowViewModel {
         selectAlbum(at: currentIndex + delta, animated: true)
     }
 
-    public func applyScrollDelta(_ delta: CGFloat) {
+    /// Phase-aware trackpad / mouse-wheel scrolling:
+    /// Never fights macOS native trackpad inertia; snaps cleanly only when fingers lift and momentum ends.
+    public func applyScrollDelta(
+        _ delta: CGFloat,
+        isPrecise: Bool = true,
+        shouldSnapImmediately: Bool = false,
+        isGestureOrMomentumActive: Bool = false
+    ) {
         let count = activeAlbums.count
         guard count > 1 else { return }
-        flippedAlbumID = nil
-        vinylAlbumID = nil
+
+        if flippedAlbumID != nil { flippedAlbumID = nil }
+        if vinylAlbumID != nil { vinylAlbumID = nil }
 
         let maxPos = CGFloat(count - 1)
         let nextPos = max(0, min(maxPos, scrollPosition + delta))
-        scrollPosition = nextPos
+        if abs(nextPos - scrollPosition) > 0.0001 {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                scrollPosition = nextPos
+            }
+        }
 
         let nearest = Int(nextPos.rounded())
         if nearest != currentIndex {
@@ -363,8 +377,16 @@ public final class CoverFlowViewModel {
         }
 
         scrollSnapTask?.cancel()
+
+        if shouldSnapImmediately {
+            snapToNearestAlbum()
+            return
+        }
+
+        // While user fingers are on trackpad or macOS momentum is actively gliding, wait cleanly!
+        let delayMs = isGestureOrMomentumActive ? 220 : (isPrecise ? 120 : 180)
         scrollSnapTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(160))
+            try? await Task.sleep(for: .milliseconds(delayMs))
             guard !Task.isCancelled, let self else { return }
             self.snapToNearestAlbum()
         }
@@ -376,7 +398,11 @@ public final class CoverFlowViewModel {
         flippedAlbumID = nil
         vinylAlbumID = nil
         let target = CGFloat(max(0, min(1, normalizedValue))) * CGFloat(count - 1)
-        scrollPosition = target
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            scrollPosition = target
+        }
         let nearest = Int(target.rounded())
         if nearest != currentIndex {
             currentIndex = nearest

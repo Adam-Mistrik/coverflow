@@ -50,7 +50,7 @@ struct ContentView: View {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(.yellow)
                         Text(toast)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(AppTypography.font(14))
                             .foregroundStyle(.white)
                             .lineLimit(2)
                         Button("Nastavenia") {
@@ -62,15 +62,15 @@ struct ContentView: View {
                         } label: {
                             Image(systemName: "xmark")
                                 .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(.white.opacity(0.7))
+                                .foregroundStyle(.white.opacity(0.75))
                         }
                         .buttonStyle(.plain)
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
                     .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Color.black.opacity(0.84))
+                        Rectangle()
+                            .fill(Color.black.opacity(0.92))
                     )
                     .shadow(color: .black.opacity(0.6), radius: 12, y: 6)
                     .padding(.bottom, 54)
@@ -80,16 +80,16 @@ struct ContentView: View {
             }
 
             if isDropTargeted {
-                RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(Color(red: 0.35, green: 0.72, blue: 1.0), style: StrokeStyle(lineWidth: 3, dash: [10, 6]))
-                    .background(Color.black.opacity(0.64))
+                Rectangle()
+                    .strokeBorder(Color.white.opacity(0.65), style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
+                    .background(Color.black.opacity(0.76))
                     .overlay {
                         VStack(spacing: 10) {
                             Image(systemName: "music.note.house.fill")
                                 .font(.system(size: 46))
-                                .foregroundStyle(Color(red: 0.40, green: 0.76, blue: 1.0))
+                                .foregroundStyle(.white)
                             Text("Pusti priečinok alebo audio súbory pre pridanie do CoverFlow")
-                                .font(.system(size: 16, weight: .semibold))
+                                .font(AppTypography.font(19, bold: true))
                                 .foregroundStyle(.white)
                         }
                     }
@@ -122,15 +122,31 @@ struct ContentView: View {
                     && abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) {
                     return event
                 }
+
+                let momentumEnded = (event.momentumPhase == .ended || event.momentumPhase == .cancelled)
+                let touchActive = (event.phase == .began || event.phase == .changed)
+                let momentumActive = (event.momentumPhase == .began || event.momentumPhase == .changed)
+
                 let primaryDelta: CGFloat
                 if abs(event.scrollingDeltaX) >= abs(event.scrollingDeltaY) {
                     primaryDelta = -event.scrollingDeltaX
                 } else {
                     primaryDelta = -event.scrollingDeltaY
                 }
-                if abs(primaryDelta) > 0.1 {
-                    let factor: CGFloat = event.hasPreciseScrollingDeltas ? 0.011 : 0.25
-                    viewModel.applyScrollDelta(primaryDelta * factor)
+
+                if momentumEnded {
+                    viewModel.snapToNearestAlbum()
+                    return nil
+                }
+
+                if abs(primaryDelta) > 0.05 {
+                    let factor: CGFloat = event.hasPreciseScrollingDeltas ? 0.010 : 0.25
+                    viewModel.applyScrollDelta(
+                        primaryDelta * factor,
+                        isPrecise: event.hasPreciseScrollingDeltas,
+                        shouldSnapImmediately: false,
+                        isGestureOrMomentumActive: touchActive || momentumActive
+                    )
                 }
                 return nil
             }

@@ -1,78 +1,39 @@
 import AppKit
 import SwiftUI
 
-/// Native macOS live GPU blur backing used only for transient popovers/panels.
-struct LiquidGlassBlurView: NSViewRepresentable {
-    var material: NSVisualEffectView.Material = .hudWindow
-    var blendingMode: NSVisualEffectView.BlendingMode = .withinWindow
-
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = material
-        view.blendingMode = blendingMode
-        view.state = .active
-        view.isEmphasized = false
-        return view
-    }
-
-    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
-        nsView.material = material
-        nsView.blendingMode = blendingMode
-        nsView.state = .active
-    }
-}
-
-/// Deep true-black borderless translucent surface for Lyrics & floating panels.
-struct LiquidGlassSurface<S: InsettableShape>: View {
-    let shape: S
-    var tintOpacity: Double = 0.0
-    var shadowRadius: CGFloat = 22
-
-    var body: some View {
-        ZStack {
-            LiquidGlassBlurView(material: .hudWindow, blendingMode: .withinWindow)
-                .clipShape(shape)
-
-            shape
-                .fill(Color.black.opacity(0.84))
-        }
-        .shadow(color: .black.opacity(0.85), radius: shadowRadius, y: 10)
-    }
-}
-
-/// Clean borderless high-contrast button style for empty states, popovers, and toasts.
+/// Clean angular borderless high-contrast button style for empty states, popovers, and toasts.
 struct ClassicGlossyButtonStyle: ButtonStyle {
     var accent: Bool = false
     var compact: Bool = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: compact ? 12 : 13, weight: .semibold))
+            .font(AppTypography.font(compact ? 13.5 : 14.5, bold: true))
             .foregroundStyle(accent ? Color.black : Color.white.opacity(configuration.isPressed ? 0.72 : 1.0))
             .padding(.horizontal, compact ? 13 : 18)
-            .padding(.vertical, compact ? 6.5 : 8.5)
+            .padding(.vertical, compact ? 6 : 8)
             .background(
-                Capsule()
+                Rectangle()
                     .fill(
                         accent
                             ? Color.white.opacity(configuration.isPressed ? 0.82 : 0.98)
-                            : Color.white.opacity(configuration.isPressed ? 0.18 : 0.11)
+                            : Color.white.opacity(configuration.isPressed ? 0.20 : 0.12)
                     )
             )
-            .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
-/// Pure frameless minimalist icon button: bold crisp white symbol floating directly on black,
-/// zero borders, zero background box at rest, delicate hover scale & active indicator dot.
+/// Pure frameless minimalist icon button: bold crisp white symbol floating directly on pitch black,
+/// sharp angular indicator tick when active, zero borders and zero round bubbles.
 struct MinimalWhiteIconButton: View {
     let systemName: String
     var hitSize: CGFloat = 36
     var iconSize: CGFloat = 17
     var isPrimary: Bool = false
     var isActive: Bool = false
-    var showActiveDot: Bool = false
+    var showActiveIndicator: Bool = false
     var helpText: String
     let action: () -> Void
 
@@ -84,22 +45,23 @@ struct MinimalWhiteIconButton: View {
                 Image(systemName: systemName)
                     .font(.system(size: iconSize, weight: isPrimary ? .bold : .semibold))
                     .foregroundStyle(Color.white.opacity(iconOpacity))
-                    .shadow(color: .white.opacity(isHovering || isPrimary ? 0.22 : 0.0), radius: isPrimary ? 10 : 6)
+                    .shadow(color: .white.opacity(isHovering || isPrimary ? 0.20 : 0.0), radius: isPrimary ? 9 : 5)
                     .offset(x: (isPrimary && systemName == "play.fill") ? 1.5 : 0)
 
-                if showActiveDot {
-                    Circle()
+                if showActiveIndicator {
+                    // Sharp rectangular indicator bar underneath active icon
+                    Rectangle()
                         .fill(Color.white)
-                        .frame(width: 4, height: 4)
-                        .offset(y: hitSize * 0.42)
+                        .frame(width: 10, height: 1.5)
+                        .offset(y: hitSize * 0.44)
                         .opacity(isActive ? 1.0 : 0.0)
-                        .animation(.easeInOut(duration: 0.18), value: isActive)
+                        .animation(.easeInOut(duration: 0.16), value: isActive)
                 }
             }
             .frame(width: hitSize, height: hitSize)
             .contentShape(Rectangle())
-            .scaleEffect(isHovering ? 1.12 : 1.0)
-            .animation(.spring(response: 0.22, dampingFraction: 0.72), value: isHovering)
+            .scaleEffect(isHovering ? 1.10 : 1.0)
+            .animation(.spring(response: 0.22, dampingFraction: 0.74), value: isHovering)
         }
         .buttonStyle(.plain)
         .onHover { hovering in
@@ -115,13 +77,13 @@ struct MinimalWhiteIconButton: View {
     }
 }
 
-/// Borderless, razor-clean pure white scrubber bar floating directly over pitch black:
-/// Crisp pure white progress bar, expands smoothly on hover/drag with pure white bead.
+/// Razor-sharp rectangular pure-white scrubber bar (zero rounded pills):
+/// Clean flat bar at rest, expands slightly on hover/drag with a crisp vertical white cursor tick.
 struct MinimalWhiteScrubber: View {
     var value: Double
     var range: ClosedRange<Double>
-    var restingHeight: CGFloat = 4.5
-    var activeHeight: CGFloat = 7.5
+    var restingHeight: CGFloat = 3
+    var activeHeight: CGFloat = 5
     var disabled: Bool = false
     var onDragChanged: (Double) -> Void
     var onDragEnded: (Double) -> Void
@@ -136,34 +98,31 @@ struct MinimalWhiteScrubber: View {
             let normalized = max(0, min(1, (value - range.lowerBound) / span))
             let expanded = (isHovering || isDragging) && !disabled
             let barHeight = expanded ? activeHeight : restingHeight
-            let fillWidth = max(barHeight, normalized * width)
+            let fillWidth = max(0, normalized * width)
 
             ZStack(alignment: .leading) {
-                // Subtle dark-glass track line (no border)
-                Capsule()
+                // Sharp flat track bar
+                Rectangle()
                     .fill(Color.white.opacity(expanded ? 0.24 : 0.16))
                     .frame(height: barHeight)
 
-                // Bold pure white active progress fill
-                Capsule()
+                // Pure white sharp progress fill
+                Rectangle()
                     .fill(Color.white)
-                    .shadow(color: .white.opacity(isDragging ? 0.55 : 0.25), radius: isDragging ? 8 : 4)
                     .frame(width: disabled ? 0 : fillWidth, height: barHeight)
 
-                // Pure white bead on hover / drag
+                // Crisp vertical angular cursor bar on hover / drag
                 if expanded {
-                    Circle()
+                    Rectangle()
                         .fill(Color.white)
-                        .shadow(color: .white.opacity(0.45), radius: 5)
-                        .frame(width: isDragging ? 14 : 11, height: isDragging ? 14 : 11)
-                        .offset(x: max(0, min(width - (isDragging ? 14 : 11), normalized * width - (isDragging ? 7 : 5.5))))
-                        .transition(.scale.combined(with: .opacity))
+                        .frame(width: isDragging ? 3 : 2, height: isDragging ? 14 : 11)
+                        .offset(x: max(0, min(width - 3, fillWidth - 1.5)))
+                        .transition(.opacity)
                 }
             }
             .frame(height: 20)
             .contentShape(Rectangle())
-            .animation(.spring(response: 0.22, dampingFraction: 0.80), value: expanded)
-            .animation(.easeOut(duration: 0.10), value: isDragging)
+            .animation(.easeOut(duration: 0.14), value: expanded)
             .onHover { hovering in
                 isHovering = hovering
             }
@@ -203,15 +162,15 @@ struct PlaybackTimelineScrubberView: View {
 
         HStack(spacing: 11) {
             Text(TimeFormatter.format(shownTime))
-                .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                .foregroundStyle(Color.white.opacity(hasTrack ? 0.95 : 0.34))
-                .frame(width: 38, alignment: .trailing)
+                .font(AppTypography.monoDigits(12.5, bold: false))
+                .foregroundStyle(Color.white.opacity(hasTrack ? 0.94 : 0.34))
+                .frame(width: 40, alignment: .trailing)
 
             MinimalWhiteScrubber(
                 value: shownTime,
                 range: 0...totalDur,
-                restingHeight: 4.5,
-                activeHeight: 7.5,
+                restingHeight: 3,
+                activeHeight: 5.5,
                 disabled: !hasTrack,
                 onDragChanged: { newVal in
                     isScrubbing = true
@@ -225,15 +184,17 @@ struct PlaybackTimelineScrubberView: View {
             )
 
             Text("-\(TimeFormatter.format(remaining))")
-                .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                .foregroundStyle(Color.white.opacity(hasTrack ? 0.95 : 0.34))
-                .frame(width: 42, alignment: .leading)
+                .font(AppTypography.monoDigits(12.5, bold: false))
+                .foregroundStyle(Color.white.opacity(hasTrack ? 0.94 : 0.34))
+                .frame(width: 44, alignment: .leading)
         }
     }
 }
 
-/// Ultra-minimalist, completely frameless top HUD floating directly over true pitch black:
-/// Zero boxes, zero pills, zero borders — only crisp luminous pure-white controls and scrubbers.
+/// Mathematically centered, frameless top HUD:
+/// Uses a `ZStack` so the Center Playback + Scrubber is locked to the EXACT geometric horizontal
+/// center of the window (aligned directly above the centered album cover), regardless of traffic lights
+/// on the left or expanding search on the right.
 struct UnifiedTopHUDView: View {
     @Bindable var viewModel: CoverFlowViewModel
     var isSearchFocused: FocusState<Bool>.Binding
@@ -245,115 +206,223 @@ struct UnifiedTopHUDView: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            // LEFT: Completely frameless Hide · Source · Volume
-            HStack(spacing: 12) {
-                MinimalWhiteIconButton(
-                    systemName: "chevron.up",
-                    hitSize: 28,
-                    iconSize: 13,
-                    helpText: "Skryť ovládanie (H)"
-                ) {
-                    viewModel.toggleHUDVisibility()
+        ZStack(alignment: .center) {
+            // LAYER 1: Left & Right edge controls
+            HStack(alignment: .center) {
+                // LEFT: Hide · Source · Volume
+                HStack(spacing: 12) {
+                    MinimalWhiteIconButton(
+                        systemName: "chevron.up",
+                        hitSize: 28,
+                        iconSize: 13,
+                        helpText: "Skryť ovládanie (H)"
+                    ) {
+                        viewModel.toggleHUDVisibility()
+                    }
+
+                    Menu {
+                        Section("Zdroj hudby") {
+                            ForEach(LibrarySource.allCases) { source in
+                                Button {
+                                    viewModel.selectedSource = source
+                                } label: {
+                                    Label(
+                                        viewModel.selectedSource == source ? "✓ \(source.rawValue)" : source.rawValue,
+                                        systemImage: source.systemImage
+                                    )
+                                }
+                            }
+                        }
+
+                        Divider()
+
+                        Button {
+                            viewModel.openLocalFolderPicker()
+                        } label: {
+                            Label("Pridať lokálny priečinok…", systemImage: "folder.badge.plus")
+                        }
+
+                        Button {
+                            viewModel.selectedSource = .appleMusic
+                            Task { await viewModel.refreshAppleMusicLibrary() }
+                        } label: {
+                            Label("Obnoviť Apple Music", systemImage: "arrow.clockwise")
+                        }
+
+                        Divider()
+
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.45)) {
+                                viewModel.isAmbientGlowEnabled.toggle()
+                            }
+                        } label: {
+                            Label(
+                                viewModel.isAmbientGlowEnabled ? "Ambientný nádych: Zapnutý" : "Ambientný nádych: Čistá čierna",
+                                systemImage: "sparkles.rectangle.stack"
+                            )
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: viewModel.selectedSource.systemImage)
+                                .font(.system(size: 11.5, weight: .semibold))
+                            Text(viewModel.selectedSource.rawValue)
+                                .font(AppTypography.font(14.5, bold: true))
+                                .lineLimit(1)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .opacity(0.75)
+                        }
+                        .foregroundStyle(.white)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+
+                    HStack(spacing: 7) {
+                        Button {
+                            viewModel.volume = viewModel.volume > 0.01 ? 0 : 0.8
+                        } label: {
+                            Image(systemName: volumeIconName)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 17)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Stlmiť / Zapnúť zvuk (M)")
+
+                        MinimalWhiteScrubber(
+                            value: viewModel.volume,
+                            range: 0...1,
+                            restingHeight: 3,
+                            activeHeight: 5,
+                            onDragChanged: { val in viewModel.volume = val },
+                            onDragEnded: { val in viewModel.volume = val }
+                        )
+                        .frame(width: 64)
+                    }
                 }
 
-                Menu {
-                    Section("Zdroj hudby") {
-                        ForEach(LibrarySource.allCases) { source in
-                            Button {
-                                viewModel.selectedSource = source
-                            } label: {
-                                Label(
-                                    viewModel.selectedSource == source ? "✓ \(source.rawValue)" : source.rawValue,
-                                    systemImage: source.systemImage
-                                )
+                Spacer(minLength: 0)
+
+                // RIGHT: Vinyl · Lyrics · Now Playing · Angular Expandable Search
+                HStack(spacing: 10) {
+                    MinimalWhiteIconButton(
+                        systemName: "opticaldisc",
+                        hitSize: 32,
+                        iconSize: 16.5,
+                        isActive: viewModel.vinylAlbumID != nil,
+                        showActiveIndicator: true,
+                        helpText: "Vytiahnuť / zasunúť vinyl (V)"
+                    ) {
+                        viewModel.toggleVinylCenteredAlbum()
+                    }
+
+                    MinimalWhiteIconButton(
+                        systemName: "quote.bubble",
+                        hitSize: 32,
+                        iconSize: 16,
+                        isActive: viewModel.showLyricsPanel,
+                        showActiveIndicator: true,
+                        helpText: "Text piesne (L)"
+                    ) {
+                        viewModel.toggleLyricsPanel()
+                    }
+
+                    ZStack(alignment: .topTrailing) {
+                        MinimalWhiteIconButton(
+                            systemName: "music.note.list",
+                            hitSize: 32,
+                            iconSize: 16,
+                            isActive: viewModel.showNowPlayingSheet,
+                            showActiveIndicator: true,
+                            helpText: "Now Playing a fronta (N)"
+                        ) {
+                            if viewModel.currentTrack == nil {
+                                viewModel.jumpToNowPlayingAlbum()
+                            }
+                            viewModel.showNowPlayingSheet.toggle()
+                        }
+
+                        // Sharp square playing dot
+                        Rectangle()
+                            .fill(Color.white)
+                            .frame(width: 4.5, height: 4.5)
+                            .offset(x: -4, y: 5)
+                            .opacity(viewModel.isPlaying ? 1.0 : 0.0)
+                            .animation(.easeInOut(duration: 0.22), value: viewModel.isPlaying)
+                            .allowsHitTesting(false)
+                    }
+                    .popover(isPresented: $viewModel.showNowPlayingSheet, arrowEdge: .bottom) {
+                        NowPlayingPopoverView(viewModel: viewModel)
+                    }
+
+                    // Sharp angular expandable search (subtle bottom hairline when open)
+                    HStack(spacing: 6) {
+                        Button {
+                            withAnimation(.easeOut(duration: 0.20)) {
+                                if showSearchField && viewModel.searchQuery.isEmpty {
+                                    isSearchExpanded = false
+                                    isSearchFocused.wrappedValue = false
+                                } else {
+                                    isSearchExpanded = true
+                                    isSearchFocused.wrappedValue = true
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 28, height: 28)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Hľadať album, interpreta alebo skladbu (⌘F)")
+
+                        if showSearchField {
+                            TextField("Hľadať…", text: $viewModel.searchQuery)
+                                .textFieldStyle(.plain)
+                                .font(AppTypography.font(14.5))
+                                .foregroundStyle(.white)
+                                .focused(isSearchFocused)
+                                .frame(width: 120)
+                                .transition(.opacity)
+
+                            if !viewModel.searchQuery.isEmpty {
+                                Button {
+                                    viewModel.searchQuery = ""
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(.white.opacity(0.80))
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
-
-                    Divider()
-
-                    Button {
-                        viewModel.openLocalFolderPicker()
-                    } label: {
-                        Label("Pridať lokálny priečinok…", systemImage: "folder.badge.plus")
-                    }
-
-                    Button {
-                        viewModel.selectedSource = .appleMusic
-                        Task { await viewModel.refreshAppleMusicLibrary() }
-                    } label: {
-                        Label("Obnoviť Apple Music", systemImage: "arrow.clockwise")
-                    }
-
-                    Divider()
-
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.45)) {
-                            viewModel.isAmbientGlowEnabled.toggle()
-                        }
-                    } label: {
-                        Label(
-                            viewModel.isAmbientGlowEnabled ? "Ambientný nádych: Zapnutý" : "Ambientný nádych: Čistá čierna",
-                            systemImage: "sparkles.rectangle.stack"
-                        )
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: viewModel.selectedSource.systemImage)
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(viewModel.selectedSource.rawValue)
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .lineLimit(1)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 9, weight: .bold))
-                            .opacity(0.75)
-                    }
-                    .foregroundStyle(.white)
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-
-                HStack(spacing: 7) {
-                    Button {
-                        viewModel.volume = viewModel.volume > 0.01 ? 0 : 0.8
-                    } label: {
-                        Image(systemName: volumeIconName)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 17)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Stlmiť / Zapnúť zvuk (M)")
-
-                    MinimalWhiteScrubber(
-                        value: viewModel.volume,
-                        range: 0...1,
-                        restingHeight: 4,
-                        activeHeight: 6.5,
-                        onDragChanged: { val in viewModel.volume = val },
-                        onDragEnded: { val in viewModel.volume = val }
+                    .padding(.horizontal, showSearchField ? 8 : 0)
+                    .padding(.vertical, 3)
+                    .background(
+                        Rectangle()
+                            .fill(Color.white.opacity(showSearchField ? 0.10 : 0.0))
                     )
-                    .frame(width: 68)
+                    .animation(.easeOut(duration: 0.20), value: showSearchField)
                 }
             }
+            .padding(.leading, 82)
+            .padding(.trailing, 22)
 
-            Spacer(minLength: 10)
-
-            // CENTER: Completely frameless floating bold pure-white player + scrubber
-            VStack(spacing: 4) {
+            // LAYER 2: DEAD-CENTER PLAYBACK CONTROLS & SCRUBBER (exact window horizontal center!)
+            VStack(spacing: 3) {
                 HStack(spacing: 22) {
                     MinimalWhiteIconButton(
                         systemName: "shuffle",
                         hitSize: 30,
                         iconSize: 13.5,
                         isActive: viewModel.isShuffled,
-                        showActiveDot: true,
+                        showActiveIndicator: true,
                         helpText: "Náhodné poradie (S)"
                     ) {
                         viewModel.isShuffled.toggle()
                     }
-                    .opacity(viewModel.isShuffled ? 1.0 : 0.55)
+                    .opacity(viewModel.isShuffled ? 1.0 : 0.52)
 
                     MinimalWhiteIconButton(
                         systemName: "backward.fill",
@@ -388,37 +457,38 @@ struct UnifiedTopHUDView: View {
                         hitSize: 30,
                         iconSize: 13.5,
                         isActive: viewModel.repeatMode != .off,
-                        showActiveDot: true,
+                        showActiveIndicator: true,
                         helpText: "Opakovanie (R)"
                     ) {
                         viewModel.cycleRepeatMode()
                     }
-                    .opacity(viewModel.repeatMode != .off ? 1.0 : 0.55)
+                    .opacity(viewModel.repeatMode != .off ? 1.0 : 0.52)
                 }
 
-                // Crisp pure-white track & artist strip (fixed height -> zero layout shift)
+                // Apple Garamond style track title & artist
                 Group {
                     if let track = viewModel.currentTrack {
-                        HStack(spacing: 5) {
+                        HStack(spacing: 6) {
                             Text(track.title)
-                                .font(.system(size: 12, weight: .bold))
+                                .font(AppTypography.font(14.5, bold: true))
                                 .foregroundStyle(.white)
                                 .lineLimit(1)
-                            Text("·")
-                                .foregroundStyle(.white.opacity(0.50))
+                            Text("—")
+                                .font(AppTypography.font(13))
+                                .foregroundStyle(.white.opacity(0.45))
                             Text(track.artist)
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.72))
+                                .font(AppTypography.font(14, italic: true))
+                                .foregroundStyle(.white.opacity(0.75))
                                 .lineLimit(1)
                         }
                     } else {
                         Text(viewModel.centeredAlbum?.title ?? "CoverFlow")
-                            .font(.system(size: 11.5, weight: .medium))
+                            .font(AppTypography.font(14))
                             .foregroundStyle(.white.opacity(0.42))
                             .lineLimit(1)
                     }
                 }
-                .frame(height: 16)
+                .frame(height: 18)
 
                 PlaybackTimelineScrubberView(
                     progress: viewModel.progress,
@@ -428,116 +498,10 @@ struct UnifiedTopHUDView: View {
                     }
                 )
             }
-            .frame(minWidth: 320, maxWidth: 440)
-
-            Spacer(minLength: 10)
-
-            // RIGHT: Completely frameless Vinyl · Lyrics · Now Playing · Minimal Search
-            HStack(spacing: 10) {
-                MinimalWhiteIconButton(
-                    systemName: "opticaldisc",
-                    hitSize: 34,
-                    iconSize: 16.5,
-                    isActive: viewModel.vinylAlbumID != nil,
-                    showActiveDot: true,
-                    helpText: "Vytiahnuť / zasunúť vinyl (V)"
-                ) {
-                    viewModel.toggleVinylCenteredAlbum()
-                }
-
-                MinimalWhiteIconButton(
-                    systemName: "quote.bubble",
-                    hitSize: 34,
-                    iconSize: 16,
-                    isActive: viewModel.showLyricsPanel,
-                    showActiveDot: true,
-                    helpText: "Text piesne (L)"
-                ) {
-                    viewModel.toggleLyricsPanel()
-                }
-
-                ZStack(alignment: .topTrailing) {
-                    MinimalWhiteIconButton(
-                        systemName: "music.note.list",
-                        hitSize: 34,
-                        iconSize: 16,
-                        isActive: viewModel.showNowPlayingSheet,
-                        showActiveDot: true,
-                        helpText: "Now Playing a fronta (N)"
-                    ) {
-                        if viewModel.currentTrack == nil {
-                            viewModel.jumpToNowPlayingAlbum()
-                        }
-                        viewModel.showNowPlayingSheet.toggle()
-                    }
-
-                    Circle()
-                        .fill(Color.white)
-                        .shadow(color: .white.opacity(0.85), radius: 4)
-                        .frame(width: 5, height: 5)
-                        .offset(x: -4, y: 5)
-                        .opacity(viewModel.isPlaying ? 1.0 : 0.0)
-                        .animation(.easeInOut(duration: 0.25), value: viewModel.isPlaying)
-                        .allowsHitTesting(false)
-                }
-                .popover(isPresented: $viewModel.showNowPlayingSheet, arrowEdge: .bottom) {
-                    NowPlayingPopoverView(viewModel: viewModel)
-                }
-
-                // Expandable frameless minimal search
-                HStack(spacing: 6) {
-                    Button {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
-                            if showSearchField && viewModel.searchQuery.isEmpty {
-                                isSearchExpanded = false
-                                isSearchFocused.wrappedValue = false
-                            } else {
-                                isSearchExpanded = true
-                                isSearchFocused.wrappedValue = true
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 28, height: 28)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Hľadať album, interpreta alebo skladbu (⌘F)")
-
-                    if showSearchField {
-                        TextField("Hľadať…", text: $viewModel.searchQuery)
-                            .textFieldStyle(.plain)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.white)
-                            .focused(isSearchFocused)
-                            .frame(width: 126)
-                            .transition(.opacity)
-
-                        if !viewModel.searchQuery.isEmpty {
-                            Button {
-                                viewModel.searchQuery = ""
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(.white.opacity(0.75))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-                .padding(.horizontal, showSearchField ? 9 : 0)
-                .padding(.vertical, 3)
-                .background(
-                    Capsule()
-                        .fill(Color.white.opacity(showSearchField ? 0.12 : 0.0))
-                )
-                .animation(.spring(response: 0.30, dampingFraction: 0.84), value: showSearchField)
-            }
+            .frame(width: 390)
         }
-        .padding(.leading, 82)
-        .padding(.trailing, 22)
-        .padding(.top, 14)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 12)
         .padding(.bottom, 6)
     }
 
@@ -548,7 +512,7 @@ struct UnifiedTopHUDView: View {
     }
 }
 
-/// Minimalist frameless reveal button when the top HUD is hidden.
+/// Sharp minimalist reveal button when the top HUD is hidden.
 struct HiddenHUDRevealPill: View {
     let onShow: () -> Void
     @ViewState private var isHovering = false
@@ -559,13 +523,13 @@ struct HiddenHUDRevealPill: View {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 11, weight: .bold))
                 Text("Zobraziť")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(AppTypography.font(14, bold: true))
             }
             .foregroundStyle(.white.opacity(isHovering ? 1.0 : 0.72))
             .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.vertical, 5)
             .background(
-                Capsule()
+                Rectangle()
                     .fill(Color.white.opacity(isHovering ? 0.12 : 0.0))
             )
         }
@@ -577,7 +541,7 @@ struct HiddenHUDRevealPill: View {
     }
 }
 
-/// Deep true-black borderless Now Playing popover.
+/// Deep true-black angular Now Playing popover with Apple Garamond typography.
 struct NowPlayingPopoverView: View {
     @Bindable var viewModel: CoverFlowViewModel
 
@@ -595,12 +559,12 @@ struct NowPlayingPopoverView: View {
                         }
                     }
                     .frame(width: 60, height: 60)
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .clipped()
 
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 5) {
                             Text(track.title)
-                                .font(.system(size: 14, weight: .bold))
+                                .font(AppTypography.font(16, bold: true))
                                 .foregroundStyle(.white)
                                 .lineLimit(1)
                             if track.isExplicit {
@@ -608,12 +572,12 @@ struct NowPlayingPopoverView: View {
                             }
                         }
                         Text(track.artist)
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.75))
+                            .font(AppTypography.font(14, italic: true))
+                            .foregroundStyle(.white.opacity(0.78))
                             .lineLimit(1)
                         Text(track.albumTitle)
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(.white.opacity(0.50))
+                            .font(AppTypography.font(13))
+                            .foregroundStyle(.white.opacity(0.52))
                             .lineLimit(1)
                     }
                     Spacer(minLength: 4)
@@ -641,12 +605,12 @@ struct NowPlayingPopoverView: View {
                 if let album = viewModel.currentPlayingAlbum, !album.tracks.isEmpty {
                     Rectangle().fill(Color.white.opacity(0.10)).frame(height: 0.6)
                     Text("Skladby v albume")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.48))
+                        .font(AppTypography.font(12, bold: true))
+                        .foregroundStyle(.white.opacity(0.50))
                         .textCase(.uppercase)
 
                     ScrollView {
-                        LazyVStack(spacing: 2) {
+                        LazyVStack(spacing: 1) {
                             ForEach(album.tracks) { item in
                                 let active = (item.id == track.id)
                                 Button {
@@ -654,22 +618,22 @@ struct NowPlayingPopoverView: View {
                                 } label: {
                                     HStack(spacing: 8) {
                                         Text("\(item.trackNumber)")
-                                            .font(.system(size: 10.5).monospacedDigit())
+                                            .font(AppTypography.monoDigits(12.5))
                                             .foregroundStyle(active ? .white : .white.opacity(0.45))
-                                            .frame(width: 18, alignment: .trailing)
+                                            .frame(width: 20, alignment: .trailing)
                                         Text(item.title)
-                                            .font(.system(size: 12, weight: active ? .bold : .regular))
+                                            .font(AppTypography.font(14, bold: active))
                                             .foregroundStyle(active ? .white : .white.opacity(0.86))
                                             .lineLimit(1)
                                         Spacer()
                                         Text(item.formattedDuration)
-                                            .font(.system(size: 10.5).monospacedDigit())
+                                            .font(AppTypography.monoDigits(12.5))
                                             .foregroundStyle(.white.opacity(0.50))
                                     }
                                     .padding(.horizontal, 8)
-                                    .padding(.vertical, 5.5)
+                                    .padding(.vertical, 5)
                                     .background(
-                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        Rectangle()
                                             .fill(active ? Color.white.opacity(0.14) : Color.clear)
                                     )
                                 }
@@ -685,7 +649,7 @@ struct NowPlayingPopoverView: View {
                         .font(.system(size: 26, weight: .light))
                         .foregroundStyle(.white.opacity(0.50))
                     Text("Momentálne nič nehrá")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(AppTypography.font(15, bold: true))
                         .foregroundStyle(.white)
                     if let centered = viewModel.centeredAlbum {
                         Button("Prehrať „\(centered.title)“") {
@@ -699,12 +663,12 @@ struct NowPlayingPopoverView: View {
             }
         }
         .padding(14)
-        .frame(width: 315)
+        .frame(width: 320)
         .background(Color.black)
     }
 }
 
-/// Minimalist pure-white borderless Cover Flow scrollbar along the bottom edge.
+/// Razor-sharp rectangular pure-white Cover Flow scrollbar along the bottom edge.
 struct ClassicCoverFlowScrollbar: View {
     @Bindable var viewModel: CoverFlowViewModel
     @ViewState private var isDragging = false
@@ -714,20 +678,20 @@ struct ClassicCoverFlowScrollbar: View {
         if count > 1 {
             GeometryReader { geo in
                 let trackWidth = max(120, geo.size.width)
-                let thumbWidth = max(44, min(124, trackWidth / CGFloat(max(2, count / 2))))
+                let thumbWidth = max(40, min(120, trackWidth / CGFloat(max(2, count / 2))))
                 let available = max(1, trackWidth - thumbWidth)
                 let progress = CGFloat(viewModel.scrollPosition) / CGFloat(count - 1)
                 let clampedProgress = max(0, min(1, progress))
                 let thumbX = clampedProgress * available
 
                 ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Color.white.opacity(0.12))
-                        .frame(height: 5)
+                    Rectangle()
+                        .fill(Color.white.opacity(0.14))
+                        .frame(height: 3)
 
-                    Capsule()
-                        .fill(Color.white.opacity(isDragging ? 1.0 : 0.72))
-                        .frame(width: thumbWidth, height: 4.5)
+                    Rectangle()
+                        .fill(Color.white.opacity(isDragging ? 1.0 : 0.78))
+                        .frame(width: thumbWidth, height: isDragging ? 4.5 : 3)
                         .offset(x: thumbX)
                 }
                 .frame(height: 16)
