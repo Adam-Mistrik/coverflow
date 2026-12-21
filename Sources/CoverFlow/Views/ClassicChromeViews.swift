@@ -202,6 +202,16 @@ struct UnifiedTopHUDView: View {
             // LAYER 1: Left & Right controls
             HStack(alignment: .center) {
                 HStack(spacing: 12) {
+                    // Always keep Hide button available (in both CoverFlow AND Focus View!)
+                    MinimalWhiteIconButton(
+                        systemName: "chevron.up",
+                        hitSize: 28,
+                        iconSize: 13,
+                        helpText: "Skryť ovládanie (H)"
+                    ) {
+                        viewModel.toggleHUDVisibility()
+                    }
+
                     if viewModel.focusedAlbum != nil {
                         Button {
                             viewModel.closeAlbumFocus()
@@ -220,15 +230,6 @@ struct UnifiedTopHUDView: View {
                         .buttonStyle(.plain)
                         .help("Späť do Cover Flow (Esc)")
                     } else {
-                        MinimalWhiteIconButton(
-                            systemName: "chevron.up",
-                            hitSize: 28,
-                            iconSize: 13,
-                            helpText: "Skryť ovládanie (H)"
-                        ) {
-                            viewModel.toggleHUDVisibility()
-                        }
-
                         Menu {
                             Section("Zdroj hudby") {
                                 ForEach(LibrarySource.allCases) { source in
@@ -490,6 +491,9 @@ struct UnifiedTopHUDView: View {
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(.white.opacity(0.75))
                                 .lineLimit(1)
+                            if let quality = track.audioQuality, quality.tier.isLosslessOrBetter {
+                                AudioQualityBadgeView(quality: quality, compact: true)
+                            }
                         }
                     } else {
                         Text(viewModel.centeredAlbum?.title ?? "CoverFlow")
@@ -498,7 +502,7 @@ struct UnifiedTopHUDView: View {
                             .lineLimit(1)
                     }
                 }
-                .frame(height: 16)
+                .frame(height: 18)
 
                 PlaybackTimelineScrubberView(
                     progress: viewModel.progress,
@@ -589,6 +593,10 @@ struct NowPlayingPopoverView: View {
                             .font(.system(size: 11.5))
                             .foregroundStyle(.white.opacity(0.50))
                             .lineLimit(1)
+                        if let quality = track.audioQuality {
+                            AudioQualityBadgeView(quality: quality, compact: true)
+                                .padding(.top, 2)
+                        }
                     }
                     Spacer(minLength: 4)
                 }

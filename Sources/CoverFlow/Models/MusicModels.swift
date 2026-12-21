@@ -40,6 +40,73 @@ public enum RepeatMode: String, CaseIterable, Sendable {
     }
 }
 
+public enum AudioQualityTier: String, Hashable, Sendable {
+    case hiResLossless = "Hi-Res Lossless"
+    case lossless = "Lossless"
+    case dolbyAtmos = "Dolby Atmos"
+    case standard = "AAC"
+
+    public var isLosslessOrBetter: Bool {
+        self == .hiResLossless || self == .lossless || self == .dolbyAtmos
+    }
+}
+
+public struct AudioQualityInfo: Hashable, Sendable {
+    public let tier: AudioQualityTier
+    public let codec: String
+    public let sampleRateHz: Int?
+    public let bitDepth: Int?
+    public let bitrateKbps: Int?
+
+    public init(
+        tier: AudioQualityTier,
+        codec: String,
+        sampleRateHz: Int? = nil,
+        bitDepth: Int? = nil,
+        bitrateKbps: Int? = nil
+    ) {
+        self.tier = tier
+        self.codec = codec
+        self.sampleRateHz = sampleRateHz
+        self.bitDepth = bitDepth
+        self.bitrateKbps = bitrateKbps
+    }
+
+    public var badgeLabel: String {
+        switch tier {
+        case .hiResLossless: return "Hi-Res Lossless"
+        case .lossless: return "Lossless"
+        case .dolbyAtmos: return "Dolby Atmos"
+        case .standard: return codec
+        }
+    }
+
+    public var formattedSampleRate: String? {
+        guard let hz = sampleRateHz, hz > 0 else { return nil }
+        if hz % 1000 == 0 {
+            return "\(hz / 1000) kHz"
+        }
+        return String(format: "%.1f kHz", Double(hz) / 1000.0)
+    }
+
+    public var technicalSummary: String {
+        var parts: [String] = []
+        if let bitDepth, bitDepth > 0 {
+            parts.append("\(bitDepth)-bit")
+        }
+        if let sr = formattedSampleRate {
+            parts.append(sr)
+        }
+        if !codec.isEmpty {
+            parts.append(codec)
+        }
+        if let kbps = bitrateKbps, kbps > 0 {
+            parts.append("\(kbps) kbps")
+        }
+        return parts.joined(separator: " / ")
+    }
+}
+
 public enum TrackSource: Hashable, Sendable {
     case localFile(URL)
     case appleMusic(persistentID: String, fallbackURL: URL?)
@@ -54,6 +121,7 @@ public struct Track: Identifiable, Hashable, Sendable {
     public let trackNumber: Int
     public let duration: TimeInterval
     public let isExplicit: Bool
+    public let audioQuality: AudioQualityInfo?
     public let source: TrackSource
 
     public init(
@@ -64,6 +132,7 @@ public struct Track: Identifiable, Hashable, Sendable {
         trackNumber: Int,
         duration: TimeInterval,
         isExplicit: Bool = false,
+        audioQuality: AudioQualityInfo? = nil,
         source: TrackSource
     ) {
         self.id = id
@@ -73,6 +142,7 @@ public struct Track: Identifiable, Hashable, Sendable {
         self.trackNumber = trackNumber
         self.duration = duration
         self.isExplicit = isExplicit
+        self.audioQuality = audioQuality
         self.source = source
     }
 

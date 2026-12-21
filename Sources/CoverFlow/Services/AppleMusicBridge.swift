@@ -148,6 +148,7 @@ public actor AppleMusicBridge {
                         let trackNum = item.trackNumber > 0 ? Int(item.trackNumber) : 1
                         let isExplicit = (item.lyricsContentRating == .explicit)
                         let localURL = item.location
+                        let quality = Self.classifyITLibraryQuality(item: item)
 
                         let track = Track(
                             id: "am-\(pidHex)",
@@ -157,6 +158,7 @@ public actor AppleMusicBridge {
                             trackNumber: trackNum,
                             duration: durationSecs,
                             isExplicit: isExplicit,
+                            audioQuality: quality,
                             source: .appleMusic(persistentID: pidHex, fallbackURL: localURL)
                         )
 
@@ -628,6 +630,27 @@ public actor AppleMusicBridge {
                 continuation.resume(returning: result.stringValue ?? "")
             }
         }
+    }
+
+    private static func classifyITLibraryQuality(item: ITLibMediaItem) -> AudioQualityInfo {
+        let kindLower = (item.kind ?? "").lowercased()
+        let sr = item.sampleRate > 0 ? Int(item.sampleRate) : 44100
+        let kbps = item.bitrate > 0 ? Int(item.bitrate) : nil
+
+        if kindLower.contains("atmos") || kindLower.contains("spatial") {
+            return AudioQualityInfo(tier: .dolbyAtmos, codec: "Dolby Atmos", sampleRateHz: sr, bitDepth: nil, bitrateKbps: kbps)
+        }
+        if kindLower.contains("lossless") || kindLower.contains("alac") || kindLower.contains("wav") || kindLower.contains("aiff") || kindLower.contains("flac") || (kbps ?? 0) >= 700 {
+            let codec = kindLower.contains("wav") ? "WAV" : (kindLower.contains("aiff") ? "AIFF" : (kindLower.contains("flac") ? "FLAC" : "ALAC"))
+            let tier: AudioQualityTier = sr > 48000 ? .hiResLossless : .lossless
+            return AudioQualityInfo(tier: tier, codec: codec, sampleRateHz: sr, bitDepth: sr > 48000 ? 24 : 16, bitrateKbps: kbps)
+        }
+        if item.isCloud || kindLower.contains("apple music") || kindLower.contains("hls") {
+            // Apple Music catalog tracks stream in ALAC Lossless when Lossless is enabled in Music.app
+            return AudioQualityInfo(tier: .lossless, codec: "ALAC • Apple Music", sampleRateHz: sr, bitDepth: 24, bitrateKbps: nil)
+        }
+        let codec = kindLower.contains("mpeg") || kindLower.contains("mp3") ? "MP3" : "AAC"
+        return AudioQualityInfo(tier: .standard, codec: codec, sampleRateHz: sr, bitDepth: nil, bitrateKbps: kbps)
     }
 
     private func escapeAppleScript(_ input: String) -> String {

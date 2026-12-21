@@ -192,6 +192,13 @@ public enum DemoLibraryProvider {
                     trackNumber: trackIdx + 1,
                     duration: item.1,
                     isExplicit: (albumIndex == 0 || albumIndex == 4) && trackIdx == 0,
+                    audioQuality: AudioQualityInfo(
+                        tier: albumIndex.isMultiple(of: 2) ? .hiResLossless : .lossless,
+                        codec: "ALAC",
+                        sampleRateHz: albumIndex.isMultiple(of: 2) ? 96000 : 44100,
+                        bitDepth: albumIndex.isMultiple(of: 2) ? 24 : 16,
+                        bitrateKbps: albumIndex.isMultiple(of: 2) ? 2840 : 1411
+                    ),
                     source: .demo(seed: albumIndex * 10 + trackIdx)
                 )
             }

@@ -79,4 +79,17 @@ struct CoverFlowTests {
         #expect(lyrics.activeLineIndex(at: 12.0) == 1)
         #expect(lyrics.activeLineIndex(at: 70.0) == 2)
     }
+
+    @Test("AudioQualityInfo formats sample rates and technical specs accurately")
+    func audioQualityFormatting() {
+        let hiRes = AudioQualityInfo(tier: .hiResLossless, codec: "ALAC", sampleRateHz: 96000, bitDepth: 24, bitrateKbps: 2840)
+        #expect(hiRes.badgeLabel == "Hi-Res Lossless")
+        #expect(hiRes.formattedSampleRate == "96 kHz")
+        #expect(hiRes.technicalSummary == "24-bit / 96 kHz / ALAC / 2840 kbps")
+
+        let cd = AudioQualityInfo(tier: .lossless, codec: "FLAC", sampleRateHz: 44100, bitDepth: 16, bitrateKbps: 1411)
+        #expect(cd.badgeLabel == "Lossless")
+        #expect(cd.formattedSampleRate == "44.1 kHz")
+        #expect(cd.tier.isLosslessOrBetter == true)
+    }
 }

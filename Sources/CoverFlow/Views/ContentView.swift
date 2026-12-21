@@ -35,19 +35,37 @@ struct ContentView: View {
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
 
-            // Collapsible unified top glossy HUD bar
+            // Collapsible unified top HUD bar
             if !viewModel.isHUDHidden {
                 UnifiedTopHUDView(viewModel: viewModel, isSearchFocused: $isSearchFocused)
                     .transition(.move(edge: .top).combined(with: .opacity))
             } else {
-                HStack {
+                HStack(spacing: 10) {
                     HiddenHUDRevealPill {
                         viewModel.toggleHUDVisibility()
                     }
-                    .padding(.leading, 80)
-                    .padding(.top, 10)
+                    if viewModel.focusedAlbum != nil {
+                        Button {
+                            viewModel.closeAlbumFocus()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 10.5, weight: .bold))
+                                Text("CoverFlow")
+                                    .font(.system(size: 12, weight: .semibold))
+                            }
+                            .foregroundStyle(.white.opacity(0.76))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(Rectangle().fill(Color.white.opacity(0.08)))
+                        }
+                        .buttonStyle(.plain)
+                        .help("Späť do Cover Flow (Esc)")
+                    }
                     Spacer()
                 }
+                .padding(.leading, 80)
+                .padding(.top, 10)
                 .transition(.opacity)
             }
 

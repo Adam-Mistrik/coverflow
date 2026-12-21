@@ -198,6 +198,8 @@ public final class LocalLibraryScanner: Sendable {
             }
         }
 
+        let quality = await extractAudioQuality(from: asset, url: url)
+
         let track = Track(
             id: "local-\(url.path)",
             title: title,
@@ -205,6 +207,7 @@ public final class LocalLibraryScanner: Sendable {
             albumTitle: albumTitle,
             trackNumber: max(trackNumber, 1),
             duration: durationSeconds,
+            audioQuality: quality,
             source: .localFile(url)
         )
 
@@ -215,6 +218,96 @@ public final class LocalLibraryScanner: Sendable {
             year: year,
             artworkData: artworkData,
             folderURL: url.deletingLastPathComponent()
+        )
+    }
+
+    private func extractAudioQuality(from asset: AVURLAsset, url: URL) async -> AudioQualityInfo? {
+        let ext = url.pathExtension.lowercased()
+        guard let audioTrack = try? await asset.loadTracks(withMediaType: .audio).first else {
+            return nil
+        }
+
+        var sampleRateHz: Int?
+        var bitDepth: Int?
+        var formatID: AudioFormatID = 0
+
+        if let descriptions = try? await audioTrack.load(.formatDescriptions),
+           let firstDesc = descriptions.first {
+            if let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(firstDesc)?.pointee {
+                formatID = asbd.mFormatID
+                if asbd.mSampleRate > 0 {
+                    sampleRateHz = Int(asbd.mSampleRate.rounded())
+                }
+                if asbd.mBitsPerChannel > 0 {
+                    bitDepth = Int(asbd.mBitsPerChannel)
+                } else if formatID == kAudioFormatAppleLossless || formatID == kAudioFormatFLAC {
+                    // Derive bit depth from format flags when mBitsPerChannel is 0 (common in ALAC/FLAC ASBD)
+                    switch asbd.mFormatFlags {
+                    case 1: bitDepth = 16
+                    case 2: bitDepth = 20
+                    case 3: bitDepth = 24
+                    case 4: bitDepth = 32
+                    default: bitDepth = 16
+                    }
+                }
+            }
+        }
+
+        var bitrateKbps: Int?
+        if let rate = try? await audioTrack.load(.estimatedDataRate), rate > 0 {
+            bitrateKbps = Int((rate / 1000.0).rounded())
+        }
+
+        let codec: String
+        let isLossless: Bool
+        switch formatID {
+        case kAudioFormatAppleLossless:
+            codec = "ALAC"
+            isLossless = true
+        case kAudioFormatFLAC:
+            codec = "FLAC"
+            isLossless = true
+        case kAudioFormatLinearPCM:
+            codec = (ext == "aif" || ext == "aiff") ? "AIFF" : "WAV"
+            isLossless = true
+        case kAudioFormatEnhancedAC3, kAudioFormatAC3:
+            codec = "Dolby Atmos"
+            return AudioQualityInfo(
+                tier: .dolbyAtmos,
+                codec: codec,
+                sampleRateHz: sampleRateHz,
+                bitDepth: bitDepth,
+                bitrateKbps: bitrateKbps
+            )
+        case kAudioFormatMPEGLayer3:
+            codec = "MP3"
+            isLossless = false
+        case kAudioFormatMPEG4AAC, kAudioFormatMPEG4AAC_HE, kAudioFormatMPEG4AAC_LD:
+            codec = "AAC"
+            isLossless = false
+        default:
+            if ext == "flac" { codec = "FLAC"; isLossless = true }
+            else if ext == "alac" { codec = "ALAC"; isLossless = true }
+            else if ext == "wav" { codec = "WAV"; isLossless = true }
+            else if ext == "aiff" || ext == "aif" { codec = "AIFF"; isLossless = true }
+            else { codec = ext.uppercased(); isLossless = false }
+        }
+
+        let tier: AudioQualityTier
+        if isLossless {
+            let sr = sampleRateHz ?? 44100
+            let bd = bitDepth ?? 16
+            tier = (sr > 48000 || bd > 24) ? .hiResLossless : .lossless
+        } else {
+            tier = .standard
+        }
+
+        return AudioQualityInfo(
+            tier: tier,
+            codec: codec,
+            sampleRateHz: sampleRateHz,
+            bitDepth: bitDepth,
+            bitrateKbps: bitrateKbps
         )
     }
 

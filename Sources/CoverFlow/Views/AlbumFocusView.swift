@@ -2,8 +2,9 @@ import AppKit
 import SwiftUI
 
 /// Full-screen Apple Music-style Split View opened by double-clicking any album in Cover Flow:
-/// - Left: Commanding large sharp album artwork (with optional pull-out vinyl on top click) + track & artist metadata
-/// - Right: Large live karaoke-synced lyrics (click any line to seek!) with a crisp 1-click toggle to the Album's Tracklist
+/// - Animated GPU visualizer backdrop (Waves + Aurora / Architectural Spectrum / Pure Black)
+/// - Left: Commanding large sharp album artwork (with pull-out vinyl on top click) + track info + Lossless badge
+/// - Right: Large live karaoke-synced lyrics (click any line to seek!) + 1-click toggle to Tracklist & Visualizer style
 struct AlbumFocusView: View {
     @Bindable var viewModel: CoverFlowViewModel
     let album: Album
@@ -15,6 +16,7 @@ struct AlbumFocusView: View {
     }
 
     @ViewState private var selectedTab: RightTab = .lyrics
+    @ViewState private var visualizerStyle: FocusVisualizerStyle = .wavesAurora
     @ViewState private var isVinylOut = false
     @ViewState private var isHoveringTopEdge = false
     @ViewState private var hoveredTrackID: String?
@@ -26,31 +28,22 @@ struct AlbumFocusView: View {
         let isAlbumPlaying = viewModel.isPlaying && viewModel.currentPlayingAlbum?.id == album.id
 
         GeometryReader { geo in
-            let topPad: CGFloat = viewModel.isHUDHidden ? 36 : 110
+            let topPad: CGFloat = viewModel.isHUDHidden ? 44 : 110
             let usableH = max(320, geo.size.height - topPad - 40)
-            let artSize = min(max(240, usableH * 0.68), min(450, geo.size.width * 0.38))
+            let artSize = min(max(240, usableH * 0.66), min(450, geo.size.width * 0.38))
 
             ZStack {
-                // Deep pure black backdrop with subtle localized ambient glow behind the hero cover
-                Color.black.ignoresSafeArea()
-
-                if viewModel.isAmbientGlowEnabled {
-                    RadialGradient(
-                        colors: [
-                            palette.primaryColor.opacity(0.32),
-                            palette.secondaryColor.opacity(0.12),
-                            Color.black
-                        ],
-                        center: UnitPoint(x: 0.28, y: 0.54),
-                        startRadius: 30,
-                        endRadius: max(420, artSize * 1.65)
-                    )
-                    .ignoresSafeArea()
-                }
+                // Animated fluid aurora & audio-wave visualizer on deep pure black
+                FocusVisualizerBackgroundView(
+                    palette: palette,
+                    isPlaying: viewModel.isPlaying,
+                    style: visualizerStyle,
+                    isAmbientEnabled: viewModel.isAmbientGlowEnabled
+                )
 
                 HStack(alignment: .center, spacing: 52) {
-                    // LEFT COLUMN: Large sharp Hero Artwork + pull-out vinyl + song/album info
-                    VStack(alignment: .leading, spacing: 20) {
+                    // LEFT COLUMN: Large sharp Hero Artwork + pull-out vinyl + song/album info + Lossless badge
+                    VStack(alignment: .leading, spacing: 18) {
                         ZStack {
                             if isVinylOut || isHoveringTopEdge {
                                 VinylDiscView(
@@ -105,8 +98,8 @@ struct AlbumFocusView: View {
                         .padding(.top, isVinylOut ? artSize * 0.16 : 0)
                         .animation(.spring(response: 0.45, dampingFraction: 0.82), value: isVinylOut)
 
-                        // Metadata beneath large artwork
-                        VStack(alignment: .leading, spacing: 5) {
+                        // Metadata + Lossless / Hi-Res audio quality badge beneath artwork
+                        VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 8) {
                                 Text(activeTrack?.title ?? album.title)
                                     .font(.system(size: 22, weight: .bold))
@@ -119,21 +112,26 @@ struct AlbumFocusView: View {
 
                             Text("\(album.artist) — \(album.title)")
                                 .font(.system(size: 15, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.68))
+                                .foregroundStyle(.white.opacity(0.70))
                                 .lineLimit(1)
 
-                            Text(album.subtitleSummary)
-                                .font(.system(size: 12))
-                                .foregroundStyle(.white.opacity(0.42))
-                                .padding(.top, 2)
+                            HStack(spacing: 10) {
+                                if let quality = activeTrack?.audioQuality {
+                                    AudioQualityBadgeView(quality: quality, compact: false)
+                                }
+                                Text(album.subtitleSummary)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.white.opacity(0.44))
+                                    .lineLimit(1)
+                            }
+                            .padding(.top, 3)
                         }
                         .frame(width: artSize, alignment: .leading)
                     }
                     .frame(maxWidth: .infinity, alignment: .trailing)
 
-                    // RIGHT COLUMN: Large Apple Music Live Synced Lyrics / Tracklist Switcher
+                    // RIGHT COLUMN: Large Apple Music Live Synced Lyrics / Tracklist + Visualizer switcher
                     VStack(alignment: .leading, spacing: 14) {
-                        // Crisp minimal angular tab switcher
                         HStack(spacing: 22) {
                             ForEach(RightTab.allCases, id: \.self) { tab in
                                 let active = (selectedTab == tab)
@@ -158,19 +156,33 @@ struct AlbumFocusView: View {
 
                             Spacer()
 
-                            if selectedTab == .lyrics {
-                                if let source = viewModel.currentLyrics?.sourceLabel {
-                                    Text(source)
-                                        .font(.system(size: 11, weight: .medium))
-                                        .foregroundStyle(.white.opacity(0.40))
+                            // Visualizer style switcher button (Vlny / Spektrum / Čierna)
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.35)) {
+                                    visualizerStyle = visualizerStyle.next
                                 }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: visualizerStyle.systemImage)
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                    Text(visualizerStyle.rawValue)
+                                        .font(.system(size: 11, weight: .semibold))
+                                }
+                                .foregroundStyle(.white.opacity(0.78))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(Rectangle().fill(Color.white.opacity(0.09)))
+                            }
+                            .buttonStyle(.plain)
+                            .help("Prepnúť štýl vizualizéra na pozadí (Vlny / Spektrum / Čierna)")
 
+                            if selectedTab == .lyrics {
                                 Button {
                                     viewModel.loadLyricsForActiveTrack(forceRefresh: true)
                                 } label: {
                                     Image(systemName: "arrow.clockwise")
                                         .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(.white.opacity(0.68))
+                                        .foregroundStyle(.white.opacity(0.72))
                                         .frame(width: 26, height: 26)
                                 }
                                 .buttonStyle(.plain)
