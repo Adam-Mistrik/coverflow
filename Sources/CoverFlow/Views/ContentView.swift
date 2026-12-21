@@ -55,9 +55,9 @@ struct ContentView: View {
                                     .font(.system(size: 12, weight: .semibold))
                             }
                             .foregroundStyle(.white.opacity(0.76))
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
-                            .background(Rectangle().fill(Color.white.opacity(0.08)))
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 5.5)
+                            .background(Capsule().fill(Color.white.opacity(0.10)))
                         }
                         .buttonStyle(.plain)
                         .help("Späť do Cover Flow (Esc)")
@@ -96,7 +96,7 @@ struct ContentView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
                     .background(
-                        Rectangle()
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .fill(Color.black.opacity(0.92))
                     )
                     .shadow(color: .black.opacity(0.6), radius: 12, y: 6)
@@ -107,7 +107,7 @@ struct ContentView: View {
             }
 
             if isDropTargeted {
-                Rectangle()
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .strokeBorder(Color.white.opacity(0.65), style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
                     .background(Color.black.opacity(0.76))
                     .overlay {

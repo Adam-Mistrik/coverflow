@@ -27,7 +27,7 @@ struct LosslessGlyphView: View {
                 ctx.stroke(
                     path,
                     with: .color(.white.opacity(opacity)),
-                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .square, lineJoin: .round)
+                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
                 )
             }
 
@@ -68,10 +68,10 @@ struct AudioQualityBadgeView: View {
                         .lineLimit(1)
                 }
             }
-            .padding(.horizontal, compact ? 6 : 9)
-            .padding(.vertical, compact ? 2.5 : 4.5)
+            .padding(.horizontal, compact ? 7 : 10)
+            .padding(.vertical, compact ? 3 : 5)
             .background(
-                Rectangle()
+                Capsule()
                     .fill(Color.white.opacity(isHovering ? 0.16 : 0.10))
             )
         }

@@ -2,8 +2,8 @@ import AppKit
 import CoreGraphics
 import Foundation
 
-/// Extracts a vibrant + deep ambient color palette from album artwork
-/// for the dynamic blurred Apple Music-style stage glow.
+/// Extracts a 4-tone vibrant + deep palette directly from the album artwork's regions
+/// so the full-screen ambient motion harmonizes authentically with the playing album cover.
 public enum ArtworkColorExtractor {
     public static func extractPalette(from image: NSImage?) -> AmbientPalette {
         guard let image,
@@ -11,7 +11,7 @@ public enum ArtworkColorExtractor {
             return .classicDark
         }
 
-        let sampleSize = 20
+        let sampleSize = 24
         var pixels = [UInt8](repeating: 0, count: sampleSize * sampleSize * 4)
         let colorSpace = CGColorSpaceCreateDeviceRGB()
 
@@ -30,66 +30,87 @@ public enum ArtworkColorExtractor {
         ctx.interpolationQuality = .low
         ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: sampleSize, height: sampleSize))
 
-        var weightedR: Double = 0
-        var weightedG: Double = 0
-        var weightedB: Double = 0
-        var totalWeight: Double = 0
-
-        var bestSatScore: Double = -1
-        var bestR: Double = 0.22
-        var bestG: Double = 0.36
-        var bestB: Double = 0.62
-
-        for i in stride(from: 0, to: pixels.count, by: 4) {
-            let r = Double(pixels[i]) / 255.0
-            let g = Double(pixels[i + 1]) / 255.0
-            let b = Double(pixels[i + 2]) / 255.0
-            let a = Double(pixels[i + 3]) / 255.0
-            guard a > 0.5 else { continue }
-
-            let maxC = max(r, g, b)
-            let minC = min(r, g, b)
-            let sat = maxC > 0.001 ? (maxC - minC) / maxC : 0
-            let lum = 0.299 * r + 0.587 * g + 0.114 * b
-
-            // Prefer colorful mid-bright pixels over pure black/white
-            let weight = 0.2 + sat * 2.2 * (1.0 - abs(lum - 0.5))
-            weightedR += r * weight
-            weightedG += g * weight
-            weightedB += b * weight
-            totalWeight += weight
-
-            let score = sat * (0.45 + 0.55 * (1.0 - abs(lum - 0.52)))
-            if lum > 0.12 && lum < 0.90 && score > bestSatScore {
-                bestSatScore = score
-                bestR = r
-                bestG = g
-                bestB = b
+        struct Bucket {
+            var r: Double = 0
+            var g: Double = 0
+            var b: Double = 0
+            var w: Double = 0
+            func average(fallback: (Double, Double, Double)) -> (Double, Double, Double) {
+                guard w > 0.001 else { return fallback }
+                return (r / w, g / w, b / w)
             }
         }
 
-        guard totalWeight > 0 else { return .classicDark }
+        // 4 quadrant buckets + most vibrant pixel for authentic Apple Music accent color extraction
+        var q = [Bucket(), Bucket(), Bucket(), Bucket()]
+        var bestSatScore: Double = -1
+        var bestRGB: (Double, Double, Double) = (0.20, 0.34, 0.58)
 
-        let avgR = weightedR / totalWeight
-        let avgG = weightedG / totalWeight
-        let avgB = weightedB / totalWeight
+        for y in 0..<sampleSize {
+            for x in 0..<sampleSize {
+                let offset = (y * sampleSize + x) * 4
+                let r = Double(pixels[offset]) / 255.0
+                let g = Double(pixels[offset + 1]) / 255.0
+                let b = Double(pixels[offset + 2]) / 255.0
+                let a = Double(pixels[offset + 3]) / 255.0
+                guard a > 0.5 else { continue }
 
-        // Blend average and most vibrant color for a lush, cinematic glow that never washes out text
-        let pR = clampChannel(bestR * 0.58 + avgR * 0.42, min: 0.08, max: 0.78)
-        let pG = clampChannel(bestG * 0.58 + avgG * 0.42, min: 0.08, max: 0.78)
-        let pB = clampChannel(bestB * 0.58 + avgB * 0.42, min: 0.10, max: 0.86)
+                let maxC = max(r, g, b)
+                let minC = min(r, g, b)
+                let sat = maxC > 0.001 ? (maxC - minC) / maxC : 0
+                let lum = 0.299 * r + 0.587 * g + 0.114 * b
 
-        let sR = clampChannel(avgR * 0.52, min: 0.03, max: 0.42)
-        let sG = clampChannel(avgG * 0.52, min: 0.03, max: 0.42)
-        let sB = clampChannel(avgB * 0.58, min: 0.05, max: 0.48)
+                let weight = 0.25 + sat * 2.4 * (1.0 - abs(lum - 0.48))
+                let qIndex = (y < sampleSize / 2 ? 0 : 2) + (x < sampleSize / 2 ? 0 : 1)
+                q[qIndex].r += r * weight
+                q[qIndex].g += g * weight
+                q[qIndex].b += b * weight
+                q[qIndex].w += weight
+
+                let score = sat * (0.45 + 0.55 * (1.0 - abs(lum - 0.50)))
+                if lum > 0.10 && lum < 0.90 && score > bestSatScore {
+                    bestSatScore = score
+                    bestRGB = (r, g, b)
+                }
+            }
+        }
+
+        let tl = q[0].average(fallback: bestRGB)
+        let tr = q[1].average(fallback: bestRGB)
+        let bl = q[2].average(fallback: bestRGB)
+        let br = q[3].average(fallback: bestRGB)
+
+        // Blend quadrant tones with the vibrant album accent so every region feels harmonious & rich
+        let p = (
+            clamp(bestRGB.0 * 0.55 + tl.0 * 0.45, 0.06, 0.80),
+            clamp(bestRGB.1 * 0.55 + tl.1 * 0.45, 0.06, 0.80),
+            clamp(bestRGB.2 * 0.55 + tl.2 * 0.45, 0.08, 0.86)
+        )
+        let s = (
+            clamp(br.0 * 0.65 + bl.0 * 0.35, 0.04, 0.62),
+            clamp(br.1 * 0.65 + bl.1 * 0.35, 0.04, 0.62),
+            clamp(br.2 * 0.65 + bl.2 * 0.35, 0.05, 0.68)
+        )
+        let t = (
+            clamp(tr.0 * 0.65 + bestRGB.0 * 0.35, 0.05, 0.72),
+            clamp(tr.1 * 0.65 + bestRGB.1 * 0.35, 0.05, 0.72),
+            clamp(tr.2 * 0.65 + bestRGB.2 * 0.35, 0.06, 0.78)
+        )
+        let acc = (
+            clamp(bestRGB.0, 0.08, 0.88),
+            clamp(bestRGB.1, 0.08, 0.88),
+            clamp(bestRGB.2, 0.10, 0.92)
+        )
 
         return AmbientPalette(
-            primaryR: pR, primaryG: pG, primaryB: pB,
-            secondaryR: sR, secondaryG: sG, secondaryB: sB
+            primaryR: p.0, primaryG: p.1, primaryB: p.2,
+            secondaryR: s.0, secondaryG: s.1, secondaryB: s.2,
+            tertiaryR: t.0, tertiaryG: t.1, tertiaryB: t.2,
+            accentR: acc.0, accentG: acc.1, accentB: acc.2
         )
     }
 
-    private static func clampChannel(_ value: Double, min lo: Double, max hi: Double) -> Double {
+    private static func clamp(_ value: Double, _ lo: Double, _ hi: Double) -> Double {
         Swift.max(lo, Swift.min(hi, value))
     }
 }

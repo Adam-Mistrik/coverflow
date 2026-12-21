@@ -17,7 +17,7 @@ struct LyricsOverlayView: View {
                         .resizable()
                         .aspectRatio(contentMode: .fill)
                         .frame(width: 42, height: 42)
-                        .clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -45,7 +45,7 @@ struct LyricsOverlayView: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.82))
                         .frame(width: 28, height: 28)
-                        .background(Rectangle().fill(Color.white.opacity(0.08)))
+                        .background(Circle().fill(Color.white.opacity(0.09)))
                 }
                 .buttonStyle(.plain)
                 .help("Znova načítať text piesne")
@@ -57,7 +57,7 @@ struct LyricsOverlayView: View {
                         .font(.system(size: 11.5, weight: .bold))
                         .foregroundStyle(.white.opacity(0.82))
                         .frame(width: 28, height: 28)
-                        .background(Rectangle().fill(Color.white.opacity(0.08)))
+                        .background(Circle().fill(Color.white.opacity(0.09)))
                 }
                 .buttonStyle(.plain)
                 .help("Zavrieť text piesne (L / Esc)")
@@ -128,6 +128,7 @@ struct LyricsOverlayView: View {
                 )
             }
         )
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .shadow(color: .black.opacity(0.90), radius: 28, x: -6, y: 12)
     }
 }

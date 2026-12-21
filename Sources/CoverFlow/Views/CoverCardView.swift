@@ -26,6 +26,8 @@ struct CoverCardView: View {
     @ViewState private var isHovering = false
     @ViewState private var isHoveringTopEdge = false
 
+    private let cornerRadius: CGFloat = 10
+
     private var flipAngle: Double {
         isFlipped && isCentered ? 180.0 : 0.0
     }
@@ -128,7 +130,8 @@ struct CoverCardView: View {
                     Color.black.opacity(dimming)
                 }
             }
-            .drawingGroup(opaque: true)
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .drawingGroup()
             .allowsHitTesting(false)
 
             if isCentered {
@@ -154,9 +157,9 @@ struct CoverCardView: View {
                                     .font(.system(size: 10.5, weight: .semibold))
                             }
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3.5)
-                            .background(Rectangle().fill(Color.black.opacity(0.72)))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(Color.black.opacity(0.68)))
                             .opacity(isAlbumPlaying ? 1.0 : 0.0)
                             .animation(.easeInOut(duration: 0.20), value: isAlbumPlaying)
 
@@ -169,9 +172,9 @@ struct CoverCardView: View {
                                     .font(.system(size: 10.5, weight: .semibold))
                             }
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3.5)
-                            .background(Rectangle().fill(Color.black.opacity(0.76)))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(Color.black.opacity(0.72)))
                             .opacity(isHoveringTopEdge ? 1.0 : 0.0)
                             .animation(.easeInOut(duration: 0.16), value: isHoveringTopEdge)
                         }
@@ -192,9 +195,9 @@ struct CoverCardView: View {
                             }
 
                         Button(action: onFlipToggle) {
-                            Image(systemName: "info.square.fill")
-                                .font(.system(size: 19, weight: .medium))
-                                .foregroundStyle(.white.opacity(isHovering ? 0.96 : 0.42))
+                            Image(systemName: "info.circle.fill")
+                                .font(.system(size: 20, weight: .medium))
+                                .foregroundStyle(.white.opacity(isHovering ? 0.96 : 0.46))
                                 .shadow(color: .black.opacity(0.85), radius: 3, y: 1)
                         }
                         .buttonStyle(.plain)
@@ -219,13 +222,14 @@ struct CoverCardView: View {
     private var reflectionFace: some View {
         Group {
             if isFlipped && isCentered {
-                Rectangle()
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .fill(Color(white: 0.08))
                     .frame(width: size, height: size)
             } else {
                 coverArtworkContent
                     .frame(width: size, height: size)
                     .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             }
         }
         .scaleEffect(x: 1, y: -1, anchor: .center)
@@ -281,7 +285,7 @@ struct AlbumTracklistBackView: View {
                     }
                 }
                 .frame(width: 44, height: 44)
-                .clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
@@ -307,10 +311,10 @@ struct AlbumTracklistBackView: View {
 
                 Button(action: onFlipBack) {
                     Image(systemName: "arrow.uturn.backward")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.84))
                         .frame(width: 28, height: 28)
-                        .background(Rectangle().fill(Color.white.opacity(0.08)))
+                        .background(Circle().fill(Color.white.opacity(0.09)))
                 }
                 .buttonStyle(.plain)
                 .help("Otočiť späť na obal")
@@ -381,6 +385,7 @@ struct AlbumTracklistBackView: View {
         }
         .frame(width: size, height: size)
         .background(Color.black)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private func rowBackground(index: Int, isActive: Bool, isHovered: Bool) -> Color {
@@ -402,7 +407,7 @@ struct ExplicitBadgeView: View {
             .foregroundStyle(Color.black)
             .padding(.horizontal, 4)
             .padding(.vertical, 1)
-            .background(Rectangle().fill(Color.white.opacity(0.94)))
+            .background(RoundedRectangle(cornerRadius: 3.5, style: .continuous).fill(Color.white.opacity(0.94)))
     }
 }
 

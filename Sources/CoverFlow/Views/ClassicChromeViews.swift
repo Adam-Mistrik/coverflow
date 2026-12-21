@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Clean angular borderless high-contrast button style for empty states, popovers, and toasts.
+/// Clean rounded borderless high-contrast button style for empty states, popovers, and toasts.
 struct ClassicGlossyButtonStyle: ButtonStyle {
     var accent: Bool = false
     var compact: Bool = false
@@ -10,23 +10,23 @@ struct ClassicGlossyButtonStyle: ButtonStyle {
         configuration.label
             .font(.system(size: compact ? 12 : 13, weight: .semibold))
             .foregroundStyle(accent ? Color.black : Color.white.opacity(configuration.isPressed ? 0.72 : 1.0))
-            .padding(.horizontal, compact ? 13 : 18)
+            .padding(.horizontal, compact ? 14 : 18)
             .padding(.vertical, compact ? 6.5 : 8.5)
             .background(
-                Rectangle()
+                Capsule()
                     .fill(
                         accent
                             ? Color.white.opacity(configuration.isPressed ? 0.82 : 0.98)
                             : Color.white.opacity(configuration.isPressed ? 0.20 : 0.12)
                     )
             )
-            .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
-/// Pure frameless minimalist icon button: bold crisp white symbol floating directly on pitch black,
-/// sharp angular indicator tick when active, zero borders and zero round bubbles.
+/// Pure frameless minimalist icon button: bold crisp white symbol floating directly on black,
+/// subtle round active dot underneath, zero borders and zero boxes.
 struct MinimalWhiteIconButton: View {
     let systemName: String
     var hitSize: CGFloat = 36
@@ -45,20 +45,20 @@ struct MinimalWhiteIconButton: View {
                 Image(systemName: systemName)
                     .font(.system(size: iconSize, weight: isPrimary ? .bold : .semibold))
                     .foregroundStyle(Color.white.opacity(iconOpacity))
-                    .shadow(color: .white.opacity(isHovering || isPrimary ? 0.20 : 0.0), radius: isPrimary ? 9 : 5)
+                    .shadow(color: .white.opacity(isHovering || isPrimary ? 0.22 : 0.0), radius: isPrimary ? 9 : 5)
                     .offset(x: (isPrimary && systemName == "play.fill") ? 1.5 : 0)
 
                 if showActiveIndicator {
-                    Rectangle()
+                    Circle()
                         .fill(Color.white)
-                        .frame(width: 10, height: 1.5)
+                        .frame(width: 4.5, height: 4.5)
                         .offset(y: hitSize * 0.44)
                         .opacity(isActive ? 1.0 : 0.0)
                         .animation(.easeInOut(duration: 0.16), value: isActive)
                 }
             }
             .frame(width: hitSize, height: hitSize)
-            .contentShape(Rectangle())
+            .contentShape(Circle())
             .scaleEffect(isHovering ? 1.10 : 1.0)
             .animation(.spring(response: 0.22, dampingFraction: 0.74), value: isHovering)
         }
@@ -76,12 +76,14 @@ struct MinimalWhiteIconButton: View {
     }
 }
 
-/// Razor-sharp rectangular pure-white scrubber bar (zero rounded pills).
+/// Sleek rounded capsule pure-white scrubber bar with a circular white ball thumb (`Circle()`):
+/// Tactile round white ball always visible and smoothly enlarges with a soft glow on hover/drag.
 struct MinimalWhiteScrubber: View {
     var value: Double
     var range: ClosedRange<Double>
-    var restingHeight: CGFloat = 3
-    var activeHeight: CGFloat = 5
+    var restingHeight: CGFloat = 4
+    var activeHeight: CGFloat = 6
+    var knobSize: CGFloat = 11
     var disabled: Bool = false
     var onDragChanged: (Double) -> Void
     var onDragEnded: (Double) -> Void
@@ -96,28 +98,34 @@ struct MinimalWhiteScrubber: View {
             let normalized = max(0, min(1, (value - range.lowerBound) / span))
             let expanded = (isHovering || isDragging) && !disabled
             let barHeight = expanded ? activeHeight : restingHeight
-            let fillWidth = max(0, normalized * width)
+            let activeKnob = isDragging ? knobSize + 4 : (isHovering ? knobSize + 2 : knobSize)
+            let usable = max(1, width - knobSize)
+            let centerX = knobSize / 2 + normalized * usable
 
             ZStack(alignment: .leading) {
-                Rectangle()
+                // Rounded translucent track
+                Capsule()
                     .fill(Color.white.opacity(expanded ? 0.24 : 0.16))
                     .frame(height: barHeight)
 
-                Rectangle()
+                // Pure white rounded progress fill
+                Capsule()
                     .fill(Color.white)
-                    .frame(width: disabled ? 0 : fillWidth, height: barHeight)
+                    .frame(width: disabled ? 0 : max(barHeight, centerX), height: barHeight)
 
-                if expanded {
-                    Rectangle()
+                // Tactile circular pure-white ball thumb
+                if !disabled {
+                    Circle()
                         .fill(Color.white)
-                        .frame(width: isDragging ? 3 : 2, height: isDragging ? 14 : 11)
-                        .offset(x: max(0, min(width - 3, fillWidth - 1.5)))
-                        .transition(.opacity)
+                        .shadow(color: .white.opacity(isDragging ? 0.55 : 0.25), radius: isDragging ? 7 : 3)
+                        .frame(width: activeKnob, height: activeKnob)
+                        .offset(x: max(0, min(width - activeKnob, centerX - activeKnob / 2)))
                 }
             }
-            .frame(height: 20)
+            .frame(height: 22)
             .contentShape(Rectangle())
-            .animation(.easeOut(duration: 0.14), value: expanded)
+            .animation(.spring(response: 0.22, dampingFraction: 0.78), value: expanded)
+            .animation(.easeOut(duration: 0.10), value: isDragging)
             .onHover { hovering in
                 isHovering = hovering
             }
@@ -126,18 +134,18 @@ struct MinimalWhiteScrubber: View {
                     .onChanged { drag in
                         guard !disabled else { return }
                         isDragging = true
-                        let ratio = max(0, min(1, drag.location.x / width))
+                        let ratio = max(0, min(1, (drag.location.x - knobSize / 2) / usable))
                         onDragChanged(range.lowerBound + ratio * span)
                     }
                     .onEnded { drag in
                         guard !disabled else { return }
-                        let ratio = max(0, min(1, drag.location.x / width))
+                        let ratio = max(0, min(1, (drag.location.x - knobSize / 2) / usable))
                         isDragging = false
                         onDragEnded(range.lowerBound + ratio * span)
                     }
             )
         }
-        .frame(height: 20)
+        .frame(height: 22)
     }
 }
 
@@ -164,8 +172,9 @@ struct PlaybackTimelineScrubberView: View {
             MinimalWhiteScrubber(
                 value: shownTime,
                 range: 0...totalDur,
-                restingHeight: 3,
-                activeHeight: 5.5,
+                restingHeight: 4,
+                activeHeight: 6,
+                knobSize: 11,
                 disabled: !hasTrack,
                 onDragChanged: { newVal in
                     isScrubbing = true
@@ -186,7 +195,7 @@ struct PlaybackTimelineScrubberView: View {
     }
 }
 
-/// Mathematically centered, frameless top HUD using SF Pro typography.
+/// Mathematically dead-center, frameless pure-white top HUD with sleek rounded controls.
 struct UnifiedTopHUDView: View {
     @Bindable var viewModel: CoverFlowViewModel
     var isSearchFocused: FocusState<Bool>.Binding
@@ -202,7 +211,7 @@ struct UnifiedTopHUDView: View {
             // LAYER 1: Left & Right controls
             HStack(alignment: .center) {
                 HStack(spacing: 12) {
-                    // Always keep Hide button available (in both CoverFlow AND Focus View!)
+                    // Always keep Hide button available (in both CoverFlow AND Focus View)
                     MinimalWhiteIconButton(
                         systemName: "chevron.up",
                         hitSize: 28,
@@ -223,9 +232,9 @@ struct UnifiedTopHUDView: View {
                                     .font(.system(size: 12.5, weight: .semibold))
                             }
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
-                            .background(Rectangle().fill(Color.white.opacity(0.12)))
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 5.5)
+                            .background(Capsule().fill(Color.white.opacity(0.12)))
                         }
                         .buttonStyle(.plain)
                         .help("Späť do Cover Flow (Esc)")
@@ -267,7 +276,7 @@ struct UnifiedTopHUDView: View {
                                 }
                             } label: {
                                 Label(
-                                    viewModel.isAmbientGlowEnabled ? "Ambientný nádych: Zapnutý" : "Ambientný nádych: Čistá čierna",
+                                    viewModel.isAmbientGlowEnabled ? "Ambientné pozadie: Zapnuté" : "Ambientné pozadie: Čistá čierna",
                                     systemImage: "sparkles.rectangle.stack"
                                 )
                             }
@@ -303,12 +312,13 @@ struct UnifiedTopHUDView: View {
                         MinimalWhiteScrubber(
                             value: viewModel.volume,
                             range: 0...1,
-                            restingHeight: 3,
-                            activeHeight: 5,
+                            restingHeight: 3.5,
+                            activeHeight: 5.5,
+                            knobSize: 9.5,
                             onDragChanged: { val in viewModel.volume = val },
                             onDragEnded: { val in viewModel.volume = val }
                         )
-                        .frame(width: 64)
+                        .frame(width: 66)
                     }
                 }
 
@@ -354,9 +364,10 @@ struct UnifiedTopHUDView: View {
                             viewModel.showNowPlayingSheet.toggle()
                         }
 
-                        Rectangle()
+                        Circle()
                             .fill(Color.white)
-                            .frame(width: 4.5, height: 4.5)
+                            .shadow(color: .white.opacity(0.8), radius: 3)
+                            .frame(width: 5, height: 5)
                             .offset(x: -4, y: 5)
                             .opacity(viewModel.isPlaying ? 1.0 : 0.0)
                             .animation(.easeInOut(duration: 0.22), value: viewModel.isPlaying)
@@ -369,7 +380,7 @@ struct UnifiedTopHUDView: View {
                     if viewModel.focusedAlbum == nil {
                         HStack(spacing: 6) {
                             Button {
-                                withAnimation(.easeOut(duration: 0.20)) {
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
                                     if showSearchField && viewModel.searchQuery.isEmpty {
                                         isSearchExpanded = false
                                         isSearchFocused.wrappedValue = false
@@ -400,21 +411,21 @@ struct UnifiedTopHUDView: View {
                                     Button {
                                         viewModel.searchQuery = ""
                                     } label: {
-                                        Image(systemName: "xmark")
-                                            .font(.system(size: 11, weight: .bold))
-                                            .foregroundStyle(.white.opacity(0.80))
+                                        Image(systemName: "xmark.circle.fill")
+                                            .font(.system(size: 12.5))
+                                            .foregroundStyle(.white.opacity(0.75))
                                     }
                                     .buttonStyle(.plain)
                                 }
                             }
                         }
-                        .padding(.horizontal, showSearchField ? 8 : 0)
+                        .padding(.horizontal, showSearchField ? 10 : 0)
                         .padding(.vertical, 3)
                         .background(
-                            Rectangle()
-                                .fill(Color.white.opacity(showSearchField ? 0.10 : 0.0))
+                            Capsule()
+                                .fill(Color.white.opacity(showSearchField ? 0.12 : 0.0))
                         )
-                        .animation(.easeOut(duration: 0.20), value: showSearchField)
+                        .animation(.spring(response: 0.28, dampingFraction: 0.84), value: showSearchField)
                     }
                 }
             }
@@ -526,7 +537,7 @@ struct UnifiedTopHUDView: View {
     }
 }
 
-/// Sharp minimalist reveal button when the top HUD is hidden.
+/// Rounded minimalist reveal pill when the top HUD is hidden.
 struct HiddenHUDRevealPill: View {
     let onShow: () -> Void
     @ViewState private var isHovering = false
@@ -539,12 +550,12 @@ struct HiddenHUDRevealPill: View {
                 Text("Zobraziť")
                     .font(.system(size: 12, weight: .semibold))
             }
-            .foregroundStyle(.white.opacity(isHovering ? 1.0 : 0.72))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
+            .foregroundStyle(.white.opacity(isHovering ? 1.0 : 0.74))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
             .background(
-                Rectangle()
-                    .fill(Color.white.opacity(isHovering ? 0.12 : 0.0))
+                Capsule()
+                    .fill(Color.white.opacity(isHovering ? 0.14 : 0.07))
             )
         }
         .buttonStyle(.plain)
@@ -555,7 +566,7 @@ struct HiddenHUDRevealPill: View {
     }
 }
 
-/// Deep true-black angular Now Playing popover.
+/// Deep true-black rounded Now Playing popover.
 struct NowPlayingPopoverView: View {
     @Bindable var viewModel: CoverFlowViewModel
 
@@ -573,7 +584,7 @@ struct NowPlayingPopoverView: View {
                         }
                     }
                     .frame(width: 60, height: 60)
-                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
 
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 5) {
@@ -632,7 +643,7 @@ struct NowPlayingPopoverView: View {
                         .textCase(.uppercase)
 
                     ScrollView {
-                        LazyVStack(spacing: 1) {
+                        LazyVStack(spacing: 2) {
                             ForEach(album.tracks) { item in
                                 let active = (item.id == track.id)
                                 Button {
@@ -653,9 +664,9 @@ struct NowPlayingPopoverView: View {
                                             .foregroundStyle(.white.opacity(0.50))
                                     }
                                     .padding(.horizontal, 8)
-                                    .padding(.vertical, 5)
+                                    .padding(.vertical, 5.5)
                                     .background(
-                                        Rectangle()
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
                                             .fill(active ? Color.white.opacity(0.14) : Color.clear)
                                     )
                                 }
@@ -690,7 +701,7 @@ struct NowPlayingPopoverView: View {
     }
 }
 
-/// Razor-sharp rectangular pure-white Cover Flow scrollbar along the bottom edge.
+/// Sleek rounded capsule pure-white Cover Flow scrollbar along the bottom edge.
 struct ClassicCoverFlowScrollbar: View {
     @Bindable var viewModel: CoverFlowViewModel
     @ViewState private var isDragging = false
@@ -700,20 +711,20 @@ struct ClassicCoverFlowScrollbar: View {
         if count > 1 {
             GeometryReader { geo in
                 let trackWidth = max(120, geo.size.width)
-                let thumbWidth = max(40, min(120, trackWidth / CGFloat(max(2, count / 2))))
+                let thumbWidth = max(44, min(124, trackWidth / CGFloat(max(2, count / 2))))
                 let available = max(1, trackWidth - thumbWidth)
                 let progress = CGFloat(viewModel.scrollPosition) / CGFloat(count - 1)
                 let clampedProgress = max(0, min(1, progress))
                 let thumbX = clampedProgress * available
 
                 ZStack(alignment: .leading) {
-                    Rectangle()
+                    Capsule()
                         .fill(Color.white.opacity(0.14))
-                        .frame(height: 3)
+                        .frame(height: 5)
 
-                    Rectangle()
+                    Capsule()
                         .fill(Color.white.opacity(isDragging ? 1.0 : 0.78))
-                        .frame(width: thumbWidth, height: isDragging ? 4.5 : 3)
+                        .frame(width: thumbWidth, height: isDragging ? 6 : 5)
                         .offset(x: thumbX)
                 }
                 .frame(height: 16)

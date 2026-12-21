@@ -213,8 +213,7 @@ public struct Album: Identifiable, Sendable {
     }
 }
 
-/// Extracted ambient color palette used to illuminate the stage backdrop dynamically
-/// based on the centered album artwork (fusion of iOS 17 Apple Music glow & classic dark stage).
+/// Extracted 4-color ambient palette from album artwork for fluid full-screen Apple Music-style atmosphere.
 public struct AmbientPalette: Equatable, Sendable {
     public let primaryR: Double
     public let primaryG: Double
@@ -222,19 +221,44 @@ public struct AmbientPalette: Equatable, Sendable {
     public let secondaryR: Double
     public let secondaryG: Double
     public let secondaryB: Double
+    public let tertiaryR: Double
+    public let tertiaryG: Double
+    public let tertiaryB: Double
+    public let accentR: Double
+    public let accentG: Double
+    public let accentB: Double
+
+    public init(
+        primaryR: Double, primaryG: Double, primaryB: Double,
+        secondaryR: Double, secondaryG: Double, secondaryB: Double,
+        tertiaryR: Double? = nil, tertiaryG: Double? = nil, tertiaryB: Double? = nil,
+        accentR: Double? = nil, accentG: Double? = nil, accentB: Double? = nil
+    ) {
+        self.primaryR = primaryR
+        self.primaryG = primaryG
+        self.primaryB = primaryB
+        self.secondaryR = secondaryR
+        self.secondaryG = secondaryG
+        self.secondaryB = secondaryB
+        self.tertiaryR = tertiaryR ?? primaryR * 0.72
+        self.tertiaryG = tertiaryG ?? primaryG * 0.72
+        self.tertiaryB = tertiaryB ?? primaryB * 0.80
+        self.accentR = accentR ?? primaryR
+        self.accentG = accentG ?? primaryG
+        self.accentB = accentB ?? primaryB
+    }
 
     public static let classicDark = AmbientPalette(
         primaryR: 0.14, primaryG: 0.24, primaryB: 0.44,
-        secondaryR: 0.06, secondaryG: 0.10, secondaryB: 0.20
+        secondaryR: 0.06, secondaryG: 0.10, secondaryB: 0.22,
+        tertiaryR: 0.10, tertiaryG: 0.14, tertiaryB: 0.30,
+        accentR: 0.20, accentG: 0.32, accentB: 0.54
     )
 
-    public var primaryColor: Color {
-        Color(red: primaryR, green: primaryG, blue: primaryB)
-    }
-
-    public var secondaryColor: Color {
-        Color(red: secondaryR, green: secondaryG, blue: secondaryB)
-    }
+    public var primaryColor: Color { Color(red: primaryR, green: primaryG, blue: primaryB) }
+    public var secondaryColor: Color { Color(red: secondaryR, green: secondaryG, blue: secondaryB) }
+    public var tertiaryColor: Color { Color(red: tertiaryR, green: tertiaryG, blue: tertiaryB) }
+    public var accentColor: Color { Color(red: accentR, green: accentG, blue: accentB) }
 }
 
 public enum TimeFormatter {

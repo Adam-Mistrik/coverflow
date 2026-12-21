@@ -2,9 +2,9 @@ import AppKit
 import SwiftUI
 
 /// Full-screen Apple Music-style Split View opened by double-clicking any album in Cover Flow:
-/// - Animated GPU visualizer backdrop (Waves + Aurora / Architectural Spectrum / Pure Black)
-/// - Left: Commanding large sharp album artwork (with pull-out vinyl on top click) + track info + Lossless badge
-/// - Right: Large live karaoke-synced lyrics (click any line to seek!) + 1-click toggle to Tracklist & Visualizer style
+/// - Subtle full-screen fluid ambient atmosphere tinted from the currently playing album's exact accent colors
+/// - Left: Large rounded hero album artwork (with pull-out vinyl on top click) + track info + Lossless badge
+/// - Right: Large live karaoke-synced lyrics (click any line to seek!) + clean toggle to Tracklist
 struct AlbumFocusView: View {
     @Bindable var viewModel: CoverFlowViewModel
     let album: Album
@@ -16,14 +16,15 @@ struct AlbumFocusView: View {
     }
 
     @ViewState private var selectedTab: RightTab = .lyrics
-    @ViewState private var visualizerStyle: FocusVisualizerStyle = .wavesAurora
     @ViewState private var isVinylOut = false
     @ViewState private var isHoveringTopEdge = false
     @ViewState private var hoveredTrackID: String?
 
     var body: some View {
-        let palette = viewModel.ambientPalette(for: album)
-        let artwork = viewModel.artworkImage(for: album)
+        // Harmonize background & artwork with what is actively playing (or the opened album)
+        let visualAlbum = (viewModel.currentPlayingAlbum?.id == album.id ? viewModel.currentPlayingAlbum : nil) ?? album
+        let palette = viewModel.ambientPalette(for: visualAlbum)
+        let artwork = viewModel.artworkImage(for: visualAlbum)
         let activeTrack = (viewModel.currentPlayingAlbum?.id == album.id ? viewModel.currentTrack : nil) ?? album.tracks.first
         let isAlbumPlaying = viewModel.isPlaying && viewModel.currentPlayingAlbum?.id == album.id
 
@@ -33,16 +34,16 @@ struct AlbumFocusView: View {
             let artSize = min(max(240, usableH * 0.66), min(450, geo.size.width * 0.38))
 
             ZStack {
-                // Animated fluid aurora & audio-wave visualizer on deep pure black
+                // Subtle full-screen Apple Music fluid color atmosphere matching the playing album
                 FocusVisualizerBackgroundView(
+                    artworkImage: artwork,
                     palette: palette,
                     isPlaying: viewModel.isPlaying,
-                    style: visualizerStyle,
                     isAmbientEnabled: viewModel.isAmbientGlowEnabled
                 )
 
                 HStack(alignment: .center, spacing: 52) {
-                    // LEFT COLUMN: Large sharp Hero Artwork + pull-out vinyl + song/album info + Lossless badge
+                    // LEFT COLUMN: Large rounded Hero Artwork + pull-out vinyl + song/album info + Lossless badge
                     VStack(alignment: .leading, spacing: 18) {
                         ZStack {
                             if isVinylOut || isHoveringTopEdge {
@@ -76,7 +77,7 @@ struct AlbumFocusView: View {
                                     }
                                 }
                                 .frame(width: artSize, height: artSize)
-                                .clipped()
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                                 // Top interactive strip for vinyl pull-out
                                 Color.clear
@@ -92,7 +93,7 @@ struct AlbumFocusView: View {
                                     }
                             }
                             .frame(width: artSize, height: artSize)
-                            .shadow(color: .black.opacity(0.85), radius: 28, y: 16)
+                            .shadow(color: .black.opacity(0.82), radius: 30, y: 16)
                         }
                         .frame(width: artSize, height: artSize)
                         .padding(.top, isVinylOut ? artSize * 0.16 : 0)
@@ -112,7 +113,7 @@ struct AlbumFocusView: View {
 
                             Text("\(album.artist) — \(album.title)")
                                 .font(.system(size: 15, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.70))
+                                .foregroundStyle(.white.opacity(0.72))
                                 .lineLimit(1)
 
                             HStack(spacing: 10) {
@@ -121,7 +122,7 @@ struct AlbumFocusView: View {
                                 }
                                 Text(album.subtitleSummary)
                                     .font(.system(size: 12))
-                                    .foregroundStyle(.white.opacity(0.44))
+                                    .foregroundStyle(.white.opacity(0.46))
                                     .lineLimit(1)
                             }
                             .padding(.top, 3)
@@ -130,9 +131,9 @@ struct AlbumFocusView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .trailing)
 
-                    // RIGHT COLUMN: Large Apple Music Live Synced Lyrics / Tracklist + Visualizer switcher
+                    // RIGHT COLUMN: Large Apple Music Live Synced Lyrics / Tracklist Switcher
                     VStack(alignment: .leading, spacing: 14) {
-                        HStack(spacing: 22) {
+                        HStack(spacing: 12) {
                             ForEach(RightTab.allCases, id: \.self) { tab in
                                 let active = (selectedTab == tab)
                                 Button {
@@ -140,41 +141,20 @@ struct AlbumFocusView: View {
                                         selectedTab = tab
                                     }
                                 } label: {
-                                    VStack(spacing: 6) {
-                                        Text(tab.rawValue)
-                                            .font(.system(size: 13.5, weight: active ? .bold : .medium))
-                                            .foregroundStyle(.white.opacity(active ? 1.0 : 0.48))
-                                        Rectangle()
-                                            .fill(Color.white)
-                                            .frame(height: 1.5)
-                                            .opacity(active ? 1.0 : 0.0)
-                                    }
-                                    .fixedSize()
+                                    Text(tab.rawValue)
+                                        .font(.system(size: 13, weight: active ? .bold : .medium))
+                                        .foregroundStyle(.white.opacity(active ? 1.0 : 0.56))
+                                        .padding(.horizontal, 13)
+                                        .padding(.vertical, 6)
+                                        .background(
+                                            Capsule()
+                                                .fill(Color.white.opacity(active ? 0.14 : 0.0))
+                                        )
                                 }
                                 .buttonStyle(.plain)
                             }
 
                             Spacer()
-
-                            // Visualizer style switcher button (Vlny / Spektrum / Čierna)
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.35)) {
-                                    visualizerStyle = visualizerStyle.next
-                                }
-                            } label: {
-                                HStack(spacing: 5) {
-                                    Image(systemName: visualizerStyle.systemImage)
-                                        .font(.system(size: 11.5, weight: .semibold))
-                                    Text(visualizerStyle.rawValue)
-                                        .font(.system(size: 11, weight: .semibold))
-                                }
-                                .foregroundStyle(.white.opacity(0.78))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Rectangle().fill(Color.white.opacity(0.09)))
-                            }
-                            .buttonStyle(.plain)
-                            .help("Prepnúť štýl vizualizéra na pozadí (Vlny / Spektrum / Čierna)")
 
                             if selectedTab == .lyrics {
                                 Button {
@@ -183,7 +163,8 @@ struct AlbumFocusView: View {
                                     Image(systemName: "arrow.clockwise")
                                         .font(.system(size: 12, weight: .semibold))
                                         .foregroundStyle(.white.opacity(0.72))
-                                        .frame(width: 26, height: 26)
+                                        .frame(width: 28, height: 28)
+                                        .background(Circle().fill(Color.white.opacity(0.08)))
                                 }
                                 .buttonStyle(.plain)
                                 .help("Znova načítať text piesne")
@@ -266,7 +247,7 @@ struct AlbumFocusView: View {
 
     private var focusTracklistBody: some View {
         ScrollView(.vertical, showsIndicators: true) {
-            LazyVStack(spacing: 1) {
+            LazyVStack(spacing: 3) {
                 ForEach(Array(album.tracks.enumerated()), id: \.element.id) { index, track in
                     let isActive = (viewModel.currentTrack?.id == track.id)
                     let isHovered = (hoveredTrackID == track.id)
@@ -307,10 +288,10 @@ struct AlbumFocusView: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
                         .background(
-                            Rectangle()
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
                                 .fill(
                                     isActive
-                                        ? Color.white.opacity(0.15)
+                                        ? Color.white.opacity(0.16)
                                         : (isHovered ? Color.white.opacity(0.08) : (index.isMultiple(of: 2) ? Color.clear : Color.white.opacity(0.025)))
                                 )
                         )
@@ -357,7 +338,7 @@ private struct FocusLyricsScrollView: View {
                                 .foregroundStyle(
                                     isActive
                                         ? Color.white
-                                        : Color.white.opacity(isHovered ? 0.86 : (isPast ? 0.26 : 0.42))
+                                        : Color.white.opacity(isHovered ? 0.88 : (isPast ? 0.28 : 0.44))
                                 )
                                 .shadow(color: isActive ? .white.opacity(0.22) : .clear, radius: 12)
                                 .multilineTextAlignment(.leading)

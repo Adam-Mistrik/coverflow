@@ -1,35 +1,14 @@
+import AppKit
 import SwiftUI
 
-public enum FocusVisualizerStyle: String, CaseIterable, Sendable {
-    case wavesAurora = "Vlny"
-    case spectrum = "Spektrum"
-    case minimal = "Čierna"
-
-    public var next: FocusVisualizerStyle {
-        switch self {
-        case .wavesAurora: return .spectrum
-        case .spectrum: return .minimal
-        case .minimal: return .wavesAurora
-        }
-    }
-
-    public var systemImage: String {
-        switch self {
-        case .wavesAurora: return "waveform.path.ecg"
-        case .spectrum: return "chart.bar.fill"
-        case .minimal: return "moon.fill"
-        }
-    }
-}
-
-/// Smoothly integrates time phase and energy decay so pausing playback
-/// NEVER snaps or stutters — waves calmly breathe down to stillness and wake smoothly on Play.
-final class VisualizerMotionState {
+/// Smooth continuous fluid phase & gentle breathing energy tracker.
+/// Zero jump on pause — motion gently glides into a serene slow breath and resumes seamlessly on Play.
+final class FluidAmbientMotionState {
     var phase: Double = 0
-    var energy: Double = 0.2
+    var activity: Double = 0.25
     var lastDate: Date?
 
-    func step(now: Date, isPlaying: Bool) -> (phase: Double, energy: Double) {
+    func step(now: Date, isPlaying: Bool) -> (phase: Double, activity: Double) {
         let dt: Double
         if let last = lastDate {
             dt = max(0, min(0.05, now.timeIntervalSince(last)))
@@ -38,205 +17,120 @@ final class VisualizerMotionState {
         }
         lastDate = now
 
-        let targetEnergy = isPlaying ? 1.0 : 0.14
-        let lerpRate = isPlaying ? 4.2 : 2.6
-        energy += (targetEnergy - energy) * min(1.0, dt * lerpRate)
+        let target = isPlaying ? 1.0 : 0.18
+        activity += (target - activity) * min(1.0, dt * (isPlaying ? 2.4 : 1.6))
 
-        let speed = 0.35 + energy * 1.45
+        // Slow, hypnotic Apple Music fluid drift speed
+        let speed = 0.12 + activity * 0.36
         phase += dt * speed
-        return (phase, energy)
+        return (phase, activity)
     }
 }
 
-/// GPU-accelerated deep-black animated visualizer background for the Apple Music Album + Lyrics Focus View:
-/// - `wavesAurora`: Living slow-morphing album-color aurora clouds + silky multi-harmonic audio wave ribbons
-/// - `spectrum`: Sharp minimalist architectural frequency bars dancing cleanly along the dark horizon
-/// - `minimal`: Deep pure OLED black with subtle static artwork aura
+/// Subtle, full-screen Apple Music-style fluid color atmosphere:
+/// No harsh lines or bar charts — just silky, slowly drifting full-screen color washes sampled
+/// directly from the currently playing album artwork, layered over deep pure black so white lyrics
+/// and the hero artwork look effortlessly cinematic.
 struct FocusVisualizerBackgroundView: View {
+    let artworkImage: NSImage?
     let palette: AmbientPalette
     let isPlaying: Bool
-    let style: FocusVisualizerStyle
     let isAmbientEnabled: Bool
 
-    @ViewState private var motion = VisualizerMotionState()
+    @ViewState private var motion = FluidAmbientMotionState()
 
     var body: some View {
         ZStack {
             Color.black
 
-            if style == .minimal {
-                if isAmbientEnabled {
-                    RadialGradient(
-                        colors: [
-                            palette.primaryColor.opacity(0.26),
-                            palette.secondaryColor.opacity(0.10),
-                            Color.black
-                        ],
-                        center: UnitPoint(x: 0.28, y: 0.54),
-                        startRadius: 30,
-                        endRadius: 520
-                    )
+            if isAmbientEnabled {
+                // Soft full-bleed ultra-blurred artwork base so the exact real album tones bleed subtly across the screen
+                if let artworkImage {
+                    Image(nsImage: artworkImage)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .scaleEffect(1.35)
+                        .blur(radius: 120)
+                        .saturation(1.35)
+                        .opacity(isPlaying ? 0.34 : 0.22)
+                        .animation(.easeInOut(duration: 0.8), value: isPlaying)
                 }
-            } else {
+
+                // Slowly drifting full-screen liquid color clouds in the exact accent palette of the playing album
                 TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
                     let state = motion.step(now: timeline.date, isPlaying: isPlaying)
                     Canvas { ctx, size in
-                        drawAmbientAurora(ctx: &ctx, size: size, phase: state.phase, energy: state.energy)
-                        switch style {
-                        case .wavesAurora:
-                            drawWaveRibbons(ctx: &ctx, size: size, phase: state.phase, energy: state.energy)
-                        case .spectrum:
-                            drawArchitecturalSpectrum(ctx: &ctx, size: size, phase: state.phase, energy: state.energy)
-                        case .minimal:
-                            break
-                        }
+                        drawFluidClouds(ctx: &ctx, size: size, phase: state.phase, activity: state.activity)
                     }
                 }
+                .blendMode(.screen)
+
+                // Deep refined obsidian veil keeping the overall atmosphere rich, moody, and super legible
+                LinearGradient(
+                    stops: [
+                        .init(color: Color.black.opacity(0.62), location: 0.0),
+                        .init(color: Color.black.opacity(0.36), location: 0.45),
+                        .init(color: Color.black.opacity(0.68), location: 1.0)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
             }
         }
+        .animation(.easeInOut(duration: 0.85), value: palette)
         .ignoresSafeArea()
         .allowsHitTesting(false)
     }
 
-    private func drawAmbientAurora(ctx: inout GraphicsContext, size: CGSize, phase: Double, energy: Double) {
-        let baseAlpha = isAmbientEnabled ? (0.20 + energy * 0.14) : (0.06 + energy * 0.04)
-        let primary = isAmbientEnabled ? palette.primaryColor : Color.white
-        let secondary = isAmbientEnabled ? palette.secondaryColor : Color(white: 0.65)
+    private func drawFluidClouds(ctx: inout GraphicsContext, size: CGSize, phase: Double, activity: Double) {
+        let w = size.width
+        let h = size.height
+        let maxDim = max(w, h)
+        let breath = 0.88 + 0.12 * sin(phase * 1.4) * activity
+        let intensity = (0.20 + 0.16 * activity) * breath
 
-        let orbs: [(cx: Double, cy: Double, r: Double, color: Color, alpha: Double)] = [
+        let clouds: [(cx: Double, cy: Double, radiusFactor: Double, color: Color, alpha: Double)] = [
             (
-                cx: 0.28 + cos(phase * 0.32) * 0.08,
-                cy: 0.52 + sin(phase * 0.27) * 0.09,
-                r: 0.44 + sin(phase * 0.41) * 0.04 * energy,
-                color: primary,
-                alpha: baseAlpha
+                cx: 0.24 + cos(phase * 0.65) * 0.14,
+                cy: 0.38 + sin(phase * 0.52) * 0.16,
+                radiusFactor: 0.62,
+                color: palette.accentColor,
+                alpha: intensity * 1.05
             ),
             (
-                cx: 0.72 + sin(phase * 0.24) * 0.10,
-                cy: 0.44 + cos(phase * 0.30) * 0.10,
-                r: 0.40 + cos(phase * 0.37) * 0.04 * energy,
-                color: secondary,
-                alpha: baseAlpha * 0.82
+                cx: 0.78 + sin(phase * 0.58 + 1.1) * 0.16,
+                cy: 0.34 + cos(phase * 0.49 + 0.7) * 0.16,
+                radiusFactor: 0.60,
+                color: palette.tertiaryColor,
+                alpha: intensity * 0.92
             ),
             (
-                cx: 0.50 + cos(phase * 0.19 + 1.4) * 0.14,
-                cy: 0.74 + sin(phase * 0.23 + 0.8) * 0.08,
-                r: 0.36,
-                color: primary,
-                alpha: baseAlpha * 0.55
+                cx: 0.66 + cos(phase * 0.46 + 2.4) * 0.18,
+                cy: 0.76 + sin(phase * 0.61 + 1.9) * 0.14,
+                radiusFactor: 0.64,
+                color: palette.primaryColor,
+                alpha: intensity * 0.95
+            ),
+            (
+                cx: 0.22 + sin(phase * 0.42 + 3.2) * 0.15,
+                cy: 0.80 + cos(phase * 0.55 + 2.6) * 0.14,
+                radiusFactor: 0.56,
+                color: palette.secondaryColor,
+                alpha: intensity * 0.85
             )
         ]
 
-        let maxDim = max(size.width, size.height)
-        for orb in orbs {
-            let center = CGPoint(x: size.width * orb.cx, y: size.height * orb.cy)
-            let radius = maxDim * orb.r
-            let grad = Gradient(colors: [
-                orb.color.opacity(orb.alpha),
-                orb.color.opacity(orb.alpha * 0.32),
-                Color.clear
+        for cloud in clouds {
+            let center = CGPoint(x: w * cloud.cx, y: h * cloud.cy)
+            let radius = maxDim * cloud.radiusFactor
+            let grad = Gradient(stops: [
+                .init(color: cloud.color.opacity(cloud.alpha), location: 0.0),
+                .init(color: cloud.color.opacity(cloud.alpha * 0.42), location: 0.45),
+                .init(color: Color.clear, location: 1.0)
             ])
             ctx.fill(
                 Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)),
                 with: .radialGradient(grad, center: center, startRadius: 0, endRadius: radius)
-            )
-        }
-    }
-
-    private func drawWaveRibbons(ctx: inout GraphicsContext, size: CGSize, phase: Double, energy: Double) {
-        let w = size.width
-        let h = size.height
-        let primary = isAmbientEnabled ? palette.primaryColor : Color.white
-
-        // 4 layered harmonic sine ribbons drifting across the lower-mid black canvas
-        let layers: [(yRatio: Double, amp: Double, freq: Double, speed: Double, opacity: Double, width: CGFloat, useWhite: Bool)] = [
-            (0.68, 34, 2.4, 1.00, 0.22, 1.5, false),
-            (0.73, 26, 3.6, -0.78, 0.16, 1.2, true),
-            (0.79, 20, 5.2, 1.25, 0.14, 1.0, false),
-            (0.85, 14, 4.1, -0.95, 0.10, 0.9, true)
-        ]
-
-        let beatPulse = 0.78 + 0.22 * pow(0.5 + 0.5 * sin(phase * 3.1), 2.0)
-
-        for (layerIdx, layer) in layers.enumerated() {
-            var path = Path()
-            let baseY = h * layer.yRatio
-            let steps = 96
-            let scaledAmp = layer.amp * energy * beatPulse
-
-            for i in 0...steps {
-                let t = Double(i) / Double(steps)
-                let x = t * w
-                let edgeFade = sin(t * .pi)
-                let wave1 = sin(t * .pi * 2.0 * layer.freq + phase * layer.speed + Double(layerIdx) * 1.1)
-                let wave2 = sin(t * .pi * 2.0 * (layer.freq * 1.73) - phase * (layer.speed * 0.65)) * 0.45
-                let wave3 = cos(t * .pi * 2.0 * 0.9 + phase * 0.45) * 0.30
-                let y = baseY + (wave1 + wave2 + wave3) * scaledAmp * edgeFade
-
-                if i == 0 {
-                    path.move(to: CGPoint(x: x, y: y))
-                } else {
-                    path.addLine(to: CGPoint(x: x, y: y))
-                }
-            }
-
-            let strokeColor = layer.useWhite
-                ? Color.white.opacity(layer.opacity * (0.45 + 0.55 * energy))
-                : primary.opacity(layer.opacity * 1.5 * (0.45 + 0.55 * energy))
-
-            ctx.stroke(
-                path,
-                with: .color(strokeColor),
-                style: StrokeStyle(lineWidth: layer.width, lineCap: .square, lineJoin: .round)
-            )
-
-            // Soft subtle luminous fill fading downward into pure black below the ribbon
-            var fillPath = path
-            fillPath.addLine(to: CGPoint(x: w, y: h))
-            fillPath.addLine(to: CGPoint(x: 0, y: h))
-            fillPath.closeSubpath()
-
-            let fillGrad = Gradient(colors: [
-                strokeColor.opacity(0.28),
-                Color.clear
-            ])
-            ctx.fill(
-                fillPath,
-                with: .linearGradient(fillGrad, startPoint: CGPoint(x: 0, y: baseY - scaledAmp), endPoint: CGPoint(x: 0, y: h))
-            )
-        }
-    }
-
-    private func drawArchitecturalSpectrum(ctx: inout GraphicsContext, size: CGSize, phase: Double, energy: Double) {
-        let barCount = 56
-        let totalWidth = size.width * 0.88
-        let startX = (size.width - totalWidth) * 0.5
-        let strideX = totalWidth / CGFloat(barCount)
-        let barWidth = max(2, strideX * 0.42)
-        let baselineY = size.height * 0.94
-        let maxHeight = size.height * 0.24
-        let primary = isAmbientEnabled ? palette.primaryColor : Color.white
-
-        for i in 0..<barCount {
-            let norm = Double(i) / Double(barCount - 1)
-            let arch = pow(sin(norm * .pi), 0.7)
-            let b1 = 0.5 + 0.5 * sin(phase * 2.4 + norm * 14.0)
-            let b2 = 0.5 + 0.5 * cos(phase * 3.9 - norm * 23.0 + Double(i % 5))
-            let b3 = 0.5 + 0.5 * sin(phase * 1.3 + norm * 6.5)
-            let level = (b1 * 0.45 + b2 * 0.35 + b3 * 0.20) * arch
-            let barH = max(3, maxHeight * level * (0.14 + 0.86 * energy))
-
-            let x = startX + CGFloat(i) * strideX + (strideX - barWidth) * 0.5
-            let rect = CGRect(x: x, y: baselineY - barH, width: barWidth, height: barH)
-
-            let barGrad = Gradient(colors: [
-                Color.white.opacity(0.26 * (0.35 + 0.65 * energy)),
-                primary.opacity(0.32 * (0.35 + 0.65 * energy)),
-                Color.clear
-            ])
-            ctx.fill(
-                Path(rect),
-                with: .linearGradient(barGrad, startPoint: CGPoint(x: x, y: rect.minY), endPoint: CGPoint(x: x, y: rect.maxY))
             )
         }
     }

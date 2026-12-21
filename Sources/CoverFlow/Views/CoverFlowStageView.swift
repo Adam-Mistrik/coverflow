@@ -248,9 +248,9 @@ struct CoverFlowStageView: View {
                     Text("\(viewModel.currentIndex + 1) / \(viewModel.activeAlbums.count)")
                         .font(.system(size: 10, weight: .medium).monospacedDigit())
                         .foregroundStyle(Color.white.opacity(0.52))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1)
-                        .background(Rectangle().fill(Color.white.opacity(0.08)))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 1.5)
+                        .background(Capsule().fill(Color.white.opacity(0.09)))
                 }
             }
             .frame(height: 18)
