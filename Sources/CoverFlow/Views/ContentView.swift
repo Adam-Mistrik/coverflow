@@ -14,7 +14,19 @@ struct ContentView: View {
             CoverFlowStageView(viewModel: viewModel)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // Collapsible unified top glossy HUD bar (iPad Music Flow layout)
+            // Sliding Apple Music-style Synced Lyrics panel on the right
+            if viewModel.showLyricsPanel {
+                HStack {
+                    Spacer()
+                    LyricsOverlayView(viewModel: viewModel, progress: viewModel.progress)
+                        .padding(.top, viewModel.isHUDHidden ? 18 : 104)
+                        .padding(.bottom, 22)
+                        .padding(.trailing, 18)
+                }
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+
+            // Collapsible unified top glossy HUD bar
             if !viewModel.isHUDHidden {
                 UnifiedTopHUDView(viewModel: viewModel, isSearchFocused: $isSearchFocused)
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -30,7 +42,7 @@ struct ContentView: View {
                 .transition(.opacity)
             }
 
-            // Transient playback error toast (e.g. if Apple Music permission needs approval)
+            // Transient playback error toast
             if let toast = viewModel.playbackToastMessage {
                 VStack {
                     Spacer()
@@ -106,8 +118,8 @@ struct ContentView: View {
         guard eventMonitor == nil else { return }
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { event in
             if event.type == .scrollWheel {
-                // Don't hijack vertical scrolling inside a flipped album's tracklist or popover
-                if (viewModel.flippedAlbumID != nil || viewModel.showNowPlayingSheet)
+                // Allow vertical scrolling inside flipped album tracklist, Lyrics panel, or Now Playing popover
+                if (viewModel.flippedAlbumID != nil || viewModel.showNowPlayingSheet || viewModel.showLyricsPanel)
                     && abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) {
                     return event
                 }
@@ -125,8 +137,10 @@ struct ContentView: View {
             }
 
             if event.type == .keyDown {
+                let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+
                 // Command+F reveals HUD and focuses search bar
-                if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers?.lowercased() == "f" {
+                if mods == .command, event.charactersIgnoringModifiers?.lowercased() == "f" {
                     if viewModel.isHUDHidden {
                         viewModel.toggleHUDVisibility()
                     }
@@ -134,57 +148,112 @@ struct ContentView: View {
                     return nil
                 }
 
-                // Allow typing when search field is focused (except Escape to exit search)
+                // Let text input work normally inside Search field (except Escape to exit)
                 if isSearchFocused {
-                    if event.keyCode == 53 { // Escape
+                    if event.keyCode == 53 {
                         isSearchFocused = false
                         return nil
                     }
                     return event
                 }
 
-                let noModifiers = event.modifierFlags.intersection([.command, .option, .control]).isEmpty
+                // Option + Left/Right -> Seek -10s / +10s
+                if mods == .option {
+                    if event.keyCode == 123 {
+                        viewModel.seekBy(delta: -10)
+                        return nil
+                    }
+                    if event.keyCode == 124 {
+                        viewModel.seekBy(delta: 10)
+                        return nil
+                    }
+                }
+
+                // Command + Left/Right -> Previous / Next track
+                if mods == .command {
+                    if event.keyCode == 123 {
+                        viewModel.previousTrack()
+                        return nil
+                    }
+                    if event.keyCode == 124 {
+                        viewModel.nextTrack()
+                        return nil
+                    }
+                }
+
+                let noModifiers = mods.isEmpty
 
                 switch event.keyCode {
-                case 123: // Left arrow
+                case 123 where noModifiers: // Left arrow -> previous album
                     viewModel.stepAlbum(by: -1)
                     return nil
-                case 124: // Right arrow
+                case 124 where noModifiers: // Right arrow -> next album
                     viewModel.stepAlbum(by: 1)
                     return nil
-                case 49: // Space
+                case 49 where noModifiers: // Space -> Play / Pause
                     viewModel.togglePlayPause()
                     return nil
                 case 36, 76: // Return / Enter -> Flip cover to tracklist
-                    viewModel.toggleFlipCenteredAlbum()
-                    return nil
-                case 34: // 'i' key -> Flip cover to tracklist
                     if noModifiers {
                         viewModel.toggleFlipCenteredAlbum()
                         return nil
                     }
-                case 4: // 'h' key -> Hide/Show HUD bar
-                    if noModifiers {
-                        viewModel.toggleHUDVisibility()
-                        return nil
-                    }
-                case 53: // Escape -> close Now Playing or unflip album
+                case 126 where noModifiers: // Up arrow -> Volume up
+                    viewModel.volume = min(1.0, viewModel.volume + 0.08)
+                    return nil
+                case 125 where noModifiers: // Down arrow -> Volume down
+                    viewModel.volume = max(0.0, viewModel.volume - 0.08)
+                    return nil
+                case 53: // Escape -> close overlays / unflip / tuck vinyl
                     if viewModel.showNowPlayingSheet {
                         viewModel.showNowPlayingSheet = false
+                        return nil
+                    }
+                    if viewModel.showLyricsPanel {
+                        viewModel.toggleLyricsPanel()
                         return nil
                     }
                     if viewModel.flippedAlbumID != nil {
                         viewModel.toggleFlipCenteredAlbum()
                         return nil
                     }
-                case 126: // Up arrow -> volume up
-                    viewModel.volume = min(1.0, viewModel.volume + 0.08)
-                    return nil
-                case 125: // Down arrow -> volume down
-                    viewModel.volume = max(0.0, viewModel.volume - 0.08)
-                    return nil
+                    if viewModel.vinylAlbumID != nil {
+                        viewModel.toggleVinylCenteredAlbum()
+                        return nil
+                    }
                 default:
                     break
+                }
+
+                if noModifiers, let key = event.charactersIgnoringModifiers?.lowercased() {
+                    switch key {
+                    case "i":
+                        viewModel.toggleFlipCenteredAlbum()
+                        return nil
+                    case "v":
+                        viewModel.toggleVinylCenteredAlbum()
+                        return nil
+                    case "l":
+                        viewModel.toggleLyricsPanel()
+                        return nil
+                    case "h":
+                        viewModel.toggleHUDVisibility()
+                        return nil
+                    case "n":
+                        viewModel.showNowPlayingSheet.toggle()
+                        return nil
+                    case "s":
+                        viewModel.isShuffled.toggle()
+                        return nil
+                    case "r":
+                        viewModel.cycleRepeatMode()
+                        return nil
+                    case "m":
+                        viewModel.volume = viewModel.volume > 0.01 ? 0 : 0.8
+                        return nil
+                    default:
+                        break
+                    }
                 }
             }
             return event

@@ -1,23 +1,30 @@
 import AppKit
 import SwiftUI
 
-/// Renders a single album cover in 3D space with modern-glossy rounded corners,
-/// realistic floor mirror reflection, and 180-degree Y-axis flip to the tracklist card.
+/// Renders a single album cover in 3D space with:
+/// - Pull-out spinning 12-inch vinyl LP when clicking the top edge of the centered album sleeve
+/// - Smooth floor mirror reflection
+/// - 180-degree Y-axis flip to the classic tracklist card
+/// - Fixed-geometry overlays so pausing/stopping playback NEVER causes layout jump or stutter
 struct CoverCardView: View {
     let album: Album
     let artworkImage: NSImage?
     let size: CGFloat
     let isCentered: Bool
     let isFlipped: Bool
+    let isVinylOut: Bool
     let dimming: Double
     let isAlbumPlaying: Bool
     let playingTrackID: String?
     let onTapCover: () -> Void
     let onDoubleTapCover: () -> Void
+    let onTapTopForVinyl: () -> Void
+    let onTapVinylDisc: () -> Void
     let onFlipToggle: () -> Void
     let onSelectTrack: (Track) -> Void
 
     @ViewState private var isHovering = false
+    @ViewState private var isHoveringTopEdge = false
 
     private let cornerRadius: CGFloat = 8
 
@@ -25,38 +32,77 @@ struct CoverCardView: View {
         isFlipped && isCentered ? 180.0 : 0.0
     }
 
+    private var vinylVerticalOffset: CGFloat {
+        if !isCentered || isFlipped {
+            return 0
+        }
+        if isVinylOut {
+            return -size * 0.46
+        }
+        if isHoveringTopEdge {
+            return -size * 0.085
+        }
+        return 0
+    }
+
     var body: some View {
         VStack(spacing: 3) {
-            // Main 3D Flippable Hero Cover
+            // Main 3D Flippable Hero Cover + Pull-Out Vinyl LP tucked behind jacket
             ZStack {
-                frontFace
-                    .opacity(flipAngle < 90 ? 1 : 0)
+                // Pull-out Vinyl LP record emerging from the top slot of the sleeve
+                if isCentered && !isFlipped {
+                    VinylDiscView(
+                        album: album,
+                        artworkImage: artworkImage,
+                        diameter: size * 0.92,
+                        isSpinning: isAlbumPlaying && isVinylOut
+                    )
+                    .offset(y: vinylVerticalOffset)
+                    .opacity(isVinylOut || isHoveringTopEdge ? 1.0 : 0.0)
+                    .animation(.spring(response: 0.54, dampingFraction: 0.78), value: isVinylOut)
+                    .animation(.easeOut(duration: 0.22), value: isHoveringTopEdge)
+                    .onTapGesture {
+                        if isVinylOut {
+                            onTapVinylDisc()
+                        } else {
+                            onTapTopForVinyl()
+                        }
+                    }
+                    .help(isVinylOut ? "Klikni na vinyl pre Prehrať / Pozastaviť" : "Klikni na vrch albumu pre vytiahnutie vinylu (V)")
+                }
 
-                AlbumTracklistBackView(
-                    album: album,
-                    artworkImage: artworkImage,
-                    size: size,
-                    cornerRadius: cornerRadius,
-                    playingTrackID: playingTrackID,
-                    isPlaying: isAlbumPlaying,
-                    onSelectTrack: onSelectTrack,
-                    onFlipBack: onFlipToggle
+                // Album Sleeve Front + Back Tracklist
+                ZStack {
+                    frontFace
+                        .opacity(flipAngle < 90 ? 1 : 0)
+
+                    AlbumTracklistBackView(
+                        album: album,
+                        artworkImage: artworkImage,
+                        size: size,
+                        cornerRadius: cornerRadius,
+                        playingTrackID: playingTrackID,
+                        isPlaying: isAlbumPlaying,
+                        onSelectTrack: onSelectTrack,
+                        onFlipBack: onFlipToggle
+                    )
+                    .rotation3DEffect(.degrees(180), axis: (x: 0, y: 1, z: 0))
+                    .opacity(flipAngle >= 90 ? 1 : 0)
+                }
+                .frame(width: size, height: size)
+                .rotation3DEffect(
+                    .degrees(flipAngle),
+                    axis: (x: 0, y: 1, z: 0),
+                    perspective: 0.48
                 )
-                .rotation3DEffect(.degrees(180), axis: (x: 0, y: 1, z: 0))
-                .opacity(flipAngle >= 90 ? 1 : 0)
+                .shadow(
+                    color: .black.opacity(isCentered ? 0.78 : 0.58),
+                    radius: isCentered ? 32 : 14,
+                    x: 0,
+                    y: isCentered ? 18 : 10
+                )
             }
             .frame(width: size, height: size)
-            .rotation3DEffect(
-                .degrees(flipAngle),
-                axis: (x: 0, y: 1, z: 0),
-                perspective: 0.48
-            )
-            .shadow(
-                color: .black.opacity(isCentered ? 0.78 : 0.58),
-                radius: isCentered ? 32 : 14,
-                x: 0,
-                y: isCentered ? 18 : 10
-            )
 
             // Seamless Glossy Mirror Floor Reflection
             reflectionFace
@@ -66,6 +112,9 @@ struct CoverCardView: View {
         }
         .onHover { hovering in
             isHovering = hovering
+            if !hovering {
+                isHoveringTopEdge = false
+            }
         }
     }
 
@@ -108,11 +157,22 @@ struct CoverCardView: View {
                 )
                 .allowsHitTesting(false)
 
-            // Subtle Playing badge & (i) flip button on centered cover
+            // Centered cover overlays (opacity-driven, NEVER conditionally inserted so pause/stop never stutters!)
             if isCentered {
-                VStack {
-                    HStack {
-                        if isAlbumPlaying {
+                VStack(spacing: 0) {
+                    // TOP INTERACTIVE ZONE (~24% of cover): click to slide out / tuck in vinyl LP!
+                    ZStack(alignment: .top) {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onHover { hovering in
+                                isHoveringTopEdge = hovering
+                            }
+                            .onTapGesture {
+                                onTapTopForVinyl()
+                            }
+
+                        HStack {
+                            // Fixed Playing badge (opacity fade only -> zero layout jump on pause!)
                             HStack(spacing: 5) {
                                 Image(systemName: "waveform")
                                     .font(.system(size: 10, weight: .bold))
@@ -124,36 +184,74 @@ struct CoverCardView: View {
                             .padding(.vertical, 4)
                             .background(
                                 Capsule()
-                                    .fill(Color.black.opacity(0.55))
+                                    .fill(Color.black.opacity(0.56))
+                                    .overlay(Capsule().strokeBorder(.white.opacity(0.24), lineWidth: 0.7))
+                            )
+                            .opacity(isAlbumPlaying ? 1.0 : 0.0)
+                            .animation(.easeInOut(duration: 0.22), value: isAlbumPlaying)
+
+                            Spacer()
+
+                            // Subtle Vinyl pull-out hint pill on top-edge hover
+                            HStack(spacing: 4) {
+                                Image(systemName: "opticaldisc")
+                                    .font(.system(size: 10, weight: .semibold))
+                                Text(isVinylOut ? "Zasunúť" : "Vinyl")
+                                    .font(.system(size: 10, weight: .semibold))
+                            }
+                            .foregroundStyle(.white.opacity(0.92))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3.5)
+                            .background(
+                                Capsule()
+                                    .fill(Color.black.opacity(0.60))
                                     .overlay(Capsule().strokeBorder(.white.opacity(0.25), lineWidth: 0.7))
                             )
+                            .opacity(isHoveringTopEdge ? 1.0 : 0.0)
+                            .animation(.easeInOut(duration: 0.18), value: isHoveringTopEdge)
                         }
-                        Spacer()
+                        .padding(.horizontal, 11)
+                        .padding(.top, 10)
+                        .allowsHitTesting(false)
                     }
-                    Spacer()
-                    HStack {
-                        Spacer()
+                    .frame(height: size * 0.24)
+
+                    // LOWER INTERACTIVE ZONE (~76% of cover): single-click flips to tracklist, double-click plays!
+                    ZStack(alignment: .bottomTrailing) {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture(count: 2) {
+                                onDoubleTapCover()
+                            }
+                            .onTapGesture(count: 1) {
+                                onTapCover()
+                            }
+
                         Button(action: onFlipToggle) {
                             Image(systemName: "info.circle.fill")
                                 .font(.system(size: 20, weight: .medium))
-                                .foregroundStyle(.white.opacity(isHovering ? 0.94 : 0.48))
+                                .foregroundStyle(.white.opacity(isHovering ? 0.94 : 0.46))
                                 .shadow(color: .black.opacity(0.75), radius: 4, y: 1)
                         }
                         .buttonStyle(.plain)
+                        .padding(12)
                         .help("Otočiť album a zobraziť zoznam skladieb (Enter)")
                     }
+                    .frame(maxHeight: .infinity)
                 }
-                .padding(12)
+            } else {
+                // Non-centered cover: single tap centers, double tap centers & plays
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) {
+                        onDoubleTapCover()
+                    }
+                    .onTapGesture(count: 1) {
+                        onTapCover()
+                    }
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-        .contentShape(Rectangle())
-        .onTapGesture(count: 2) {
-            onDoubleTapCover()
-        }
-        .onTapGesture(count: 1) {
-            onTapCover()
-        }
     }
 
     private var reflectionFace: some View {
@@ -217,7 +315,6 @@ struct AlbumTracklistBackView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Glossy dark translucent header
             HStack(spacing: 10) {
                 Group {
                     if let artworkImage {
@@ -279,7 +376,6 @@ struct AlbumTracklistBackView: View {
             Divider()
                 .background(Color.white.opacity(0.18))
 
-            // Scrollable zebra-striped tracklist
             ScrollView(.vertical, showsIndicators: true) {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(album.tracks.enumerated()), id: \.element.id) { index, track in
@@ -362,7 +458,7 @@ struct AlbumTracklistBackView: View {
     }
 }
 
-/// Authentic Apple Music Explicit [E] badge seen in the iOS 17 Cover Flow reference.
+/// Authentic Apple Music Explicit [E] badge.
 struct ExplicitBadgeView: View {
     var body: some View {
         Text("E")

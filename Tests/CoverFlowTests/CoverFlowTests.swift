@@ -61,4 +61,22 @@ struct CoverFlowTests {
             #expect(palette.primaryB >= 0 && palette.primaryB <= 1)
         }
     }
+
+    @Test("LRC lyrics parser extracts timestamps and tracks active line")
+    func lrcLyricsParsing() {
+        let sample = """
+        [00:02.50] First line
+        [00:10.00] Second line
+        [01:05.25] Chorus line
+        """
+        let lyrics = LyricsService.parseLRC(sample, sourceLabel: "Test")
+        #expect(lyrics.isSynced == true)
+        #expect(lyrics.lines.count == 3)
+        #expect(lyrics.lines[0].text == "First line")
+        #expect(abs((lyrics.lines[2].time ?? 0) - 65.25) < 0.01)
+        #expect(lyrics.activeLineIndex(at: 0.0) == nil)
+        #expect(lyrics.activeLineIndex(at: 3.0) == 0)
+        #expect(lyrics.activeLineIndex(at: 12.0) == 1)
+        #expect(lyrics.activeLineIndex(at: 70.0) == 2)
+    }
 }

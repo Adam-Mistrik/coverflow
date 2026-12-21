@@ -18,7 +18,8 @@ let package = Package(
                 .linkedFramework("SwiftUI"),
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("QuartzCore"),
-                .linkedFramework("iTunesLibrary")
+                .linkedFramework("iTunesLibrary"),
+                .linkedFramework("MediaPlayer")
             ]
         ),
         .testTarget(

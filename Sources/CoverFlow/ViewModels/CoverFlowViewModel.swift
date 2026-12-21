@@ -3,14 +3,30 @@ import Foundation
 import Observation
 import SwiftUI
 
+/// Isolated observable model strictly for high-frequency playback timeline ticks.
+/// Keeping `currentTime` out of `CoverFlowViewModel` guarantees the 3D Cover Flow stage
+/// never re-layouts when the scrubber ticks or pauses.
+@MainActor
+@Observable
+public final class PlaybackProgress {
+    public var currentTime: TimeInterval = 0
+    public var duration: TimeInterval = 0
+
+    public init() {}
+}
+
 @MainActor
 @Observable
 public final class CoverFlowViewModel {
+    // Isolated timeline progress
+    public let progress = PlaybackProgress()
+
     // Library sources
     public var selectedSource: LibrarySource = .demo {
         didSet {
             guard oldValue != selectedSource else { return }
             flippedAlbumID = nil
+            vinylAlbumID = nil
             searchQuery = ""
             if selectedSource == .appleMusic && appleMusicAlbums.isEmpty && !isLoadingAppleMusic {
                 Task { await refreshAppleMusicLibrary() }
@@ -29,6 +45,7 @@ public final class CoverFlowViewModel {
         didSet {
             if oldValue != searchQuery {
                 flippedAlbumID = nil
+                vinylAlbumID = nil
                 clampSelection()
                 prefetchVisibleAppleMusicArtwork()
             }
@@ -39,11 +56,25 @@ public final class CoverFlowViewModel {
     public var scrollPosition: CGFloat = 0
     public var currentIndex: Int = 0
     public var flippedAlbumID: String? = nil
+    public var vinylAlbumID: String? = nil
 
-    // UI chrome state (Hide HUD bar, Ambient Color Aura, Now Playing Popover)
+    // UI chrome state
     public var isHUDHidden: Bool = false
     public var isAmbientGlowEnabled: Bool = true
     public var showNowPlayingSheet: Bool = false
+    public var showLyricsPanel: Bool = false {
+        didSet {
+            if showLyricsPanel {
+                loadLyricsForActiveTrack()
+            }
+        }
+    }
+
+    // Lyrics state
+    public private(set) var currentLyrics: SongLyrics? = nil
+    public private(set) var isLoadingLyrics: Bool = false
+    public private(set) var lyricsTrackTitle: String? = nil
+    private var lyricsTask: Task<Void, Never>?
 
     // Loading & status banners
     public var isScanningLocal: Bool = false
@@ -52,12 +83,21 @@ public final class CoverFlowViewModel {
     public var appleMusicErrorMessage: String? = nil
     public var playbackToastMessage: String? = nil
 
-    // Playback state
-    public var currentTrack: Track? = nil
+    // Playback state (low-frequency properties only)
+    public var currentTrack: Track? = nil {
+        didSet {
+            if oldValue?.id != currentTrack?.id {
+                if showLyricsPanel {
+                    loadLyricsForActiveTrack()
+                } else {
+                    currentLyrics = nil
+                    lyricsTrackTitle = nil
+                }
+            }
+        }
+    }
     public var currentPlayingAlbum: Album? = nil
     public var isPlaying: Bool = false
-    public var currentTime: TimeInterval = 0
-    public var duration: TimeInterval = 0
     public var volume: Double = 0.8 {
         didSet {
             playerEngine.volume = volume
@@ -72,6 +112,7 @@ public final class CoverFlowViewModel {
 
     private let scanner = LocalLibraryScanner()
     private let appleMusicBridge = AppleMusicBridge()
+    private let lyricsService: LyricsService
     private let playerEngine: AudioPlayerEngine
     private let foldersDefaultsKey = "CoverFlow.SavedLocalFolders"
     private var artworkFetchInFlight: Set<String> = []
@@ -79,15 +120,14 @@ public final class CoverFlowViewModel {
     private var libraryChangeObserver: NSObjectProtocol?
 
     public init() {
+        self.lyricsService = LyricsService(appleMusicBridge: appleMusicBridge)
         self.playerEngine = AudioPlayerEngine(appleMusicBridge: appleMusicBridge)
         self.demoAlbums = DemoLibraryProvider.makeDemoAlbums()
 
-        // Pre-cache demo artwork images and ambient color palettes
         for album in demoAlbums {
             cacheArtworkAndPalette(for: album)
         }
 
-        // Start centered on the 3rd album so both 3D wings fan out dramatically
         let initialIdx = min(2, max(0, demoAlbums.count - 1))
         self.currentIndex = initialIdx
         self.scrollPosition = CGFloat(initialIdx)
@@ -96,7 +136,6 @@ public final class CoverFlowViewModel {
         observeAppleMusicLibraryChanges()
         loadSavedLocalFolders()
 
-        // Silently try loading Apple Music on startup if no local folders were saved
         if savedLocalFolders.isEmpty {
             Task { await silentStartupAppleMusicLoad() }
         }
@@ -115,8 +154,14 @@ public final class CoverFlowViewModel {
             self.currentTrack = self.playerEngine.currentTrack
             self.currentPlayingAlbum = self.playerEngine.currentAlbum
             self.isPlaying = self.playerEngine.isPlaying
-            self.currentTime = self.playerEngine.currentTime
-            self.duration = self.playerEngine.duration
+        }
+
+        playerEngine.onTimeTick = { [weak self] time, dur in
+            guard let self else { return }
+            self.progress.currentTime = time
+            if dur > 0 {
+                self.progress.duration = dur
+            }
         }
 
         playerEngine.onTrackFinished = { [weak self] in
@@ -128,25 +173,37 @@ public final class CoverFlowViewModel {
             self?.appleMusicErrorMessage = msg
         }
 
+        playerEngine.onRemoteTogglePlayPause = { [weak self] in
+            self?.togglePlayPause()
+        }
+
+        playerEngine.onRemoteNext = { [weak self] in
+            self?.nextTrack()
+        }
+
+        playerEngine.onRemotePrevious = { [weak self] in
+            self?.previousTrack()
+        }
+
         playerEngine.onAppleMusicSync = { [weak self] info in
             guard let self else { return }
+            guard !info.isStopped else { return }
+
+            var matchedAlbum: Album?
+            var matchedTrack: Track?
+
             if let pid = info.persistentID,
-               let matchAlbum = self.appleMusicAlbums.first(where: { $0.tracks.contains(where: { $0.id == "am-\(pid)" }) }),
-               let matchTrack = matchAlbum.tracks.first(where: { $0.id == "am-\(pid)" }) {
-                self.currentTrack = matchTrack
-                self.currentPlayingAlbum = matchAlbum
-                return
-            }
-            if let albumName = info.album, let trackTitle = info.title,
-               let matchAlbum = self.appleMusicAlbums.first(where: { $0.title.caseInsensitiveCompare(albumName) == .orderedSame }),
-               let matchTrack = matchAlbum.tracks.first(where: { $0.title.caseInsensitiveCompare(trackTitle) == .orderedSame }) {
-                self.currentTrack = matchTrack
-                self.currentPlayingAlbum = matchAlbum
-                return
-            }
-            // Even if playing a streaming catalog track not in the user's library, surface it cleanly
-            if let trackTitle = info.title, !trackTitle.isEmpty {
-                let synthTrack = Track(
+               let album = self.appleMusicAlbums.first(where: { $0.tracks.contains(where: { $0.id == "am-\(pid)" }) }),
+               let track = album.tracks.first(where: { $0.id == "am-\(pid)" }) {
+                matchedAlbum = album
+                matchedTrack = track
+            } else if let albumName = info.album, let trackTitle = info.title,
+                      let album = self.appleMusicAlbums.first(where: { $0.title.caseInsensitiveCompare(albumName) == .orderedSame }),
+                      let track = album.tracks.first(where: { $0.title.caseInsensitiveCompare(trackTitle) == .orderedSame }) {
+                matchedAlbum = album
+                matchedTrack = track
+            } else if let trackTitle = info.title, !trackTitle.isEmpty {
+                matchedTrack = Track(
                     id: "am-\(info.persistentID ?? trackTitle)",
                     title: trackTitle,
                     artist: info.artist ?? "Apple Music",
@@ -155,7 +212,25 @@ public final class CoverFlowViewModel {
                     duration: info.duration,
                     source: .appleMusic(persistentID: info.persistentID ?? "", fallbackURL: nil)
                 )
-                self.currentTrack = synthTrack
+            }
+
+            if let track = matchedTrack {
+                let isDifferent = (self.playerEngine.currentTrack?.id != track.id)
+                if isDifferent || self.playerEngine.currentTrack == nil {
+                    self.playerEngine.adoptExternalAppleMusicTrack(
+                        track,
+                        album: matchedAlbum,
+                        position: info.position,
+                        duration: info.duration,
+                        isPlaying: info.isPlaying
+                    )
+                }
+                if self.currentTrack?.id != track.id {
+                    self.currentTrack = track
+                }
+                if let matchedAlbum, self.currentPlayingAlbum?.id != matchedAlbum.id {
+                    self.currentPlayingAlbum = matchedAlbum
+                }
             }
         }
     }
@@ -188,11 +263,11 @@ public final class CoverFlowViewModel {
                 }
             }
         } catch {
-            // Keep Demo active cleanly; user can switch to Apple Music tab to grant permission
+            // Keep Demo ready; user can switch to Apple Music tab to grant permission
         }
     }
 
-    // MARK: - Filtered Albums & Visual Palette
+    // MARK: - Filtered Albums & Ambient Palette
 
     public var activeAlbums: [Album] {
         let base: [Album]
@@ -246,7 +321,7 @@ public final class CoverFlowViewModel {
         return nil
     }
 
-    // MARK: - Cover Flow Navigation
+    // MARK: - Cover Flow Navigation, Flip & Pull-Out Vinyl
 
     public func selectAlbum(at index: Int, animated: Bool = true) {
         let count = activeAlbums.count
@@ -254,6 +329,7 @@ public final class CoverFlowViewModel {
         let clamped = max(0, min(count - 1, index))
         if clamped != currentIndex {
             flippedAlbumID = nil
+            vinylAlbumID = nil
         }
         currentIndex = clamped
         if animated {
@@ -274,6 +350,7 @@ public final class CoverFlowViewModel {
         let count = activeAlbums.count
         guard count > 1 else { return }
         flippedAlbumID = nil
+        vinylAlbumID = nil
 
         let maxPos = CGFloat(count - 1)
         let nextPos = max(0, min(maxPos, scrollPosition + delta))
@@ -297,6 +374,7 @@ public final class CoverFlowViewModel {
         let count = activeAlbums.count
         guard count > 1 else { return }
         flippedAlbumID = nil
+        vinylAlbumID = nil
         let target = CGFloat(max(0, min(1, normalizedValue))) * CGFloat(count - 1)
         scrollPosition = target
         let nearest = Int(target.rounded())
@@ -315,17 +393,34 @@ public final class CoverFlowViewModel {
 
     public func toggleFlipCenteredAlbum() {
         guard let album = centeredAlbum else { return }
-        withAnimation(.spring(response: 0.55, dampingFraction: 0.82)) {
+        withAnimation(.spring(response: 0.52, dampingFraction: 0.84)) {
             if flippedAlbumID == album.id {
                 flippedAlbumID = nil
             } else {
+                vinylAlbumID = nil
                 flippedAlbumID = album.id
+            }
+        }
+    }
+
+    public func toggleVinylCenteredAlbum() {
+        guard let album = centeredAlbum else { return }
+        withAnimation(.spring(response: 0.56, dampingFraction: 0.78)) {
+            if vinylAlbumID == album.id {
+                vinylAlbumID = nil
+            } else {
+                flippedAlbumID = nil
+                vinylAlbumID = album.id
             }
         }
     }
 
     public func isAlbumFlipped(_ album: Album) -> Bool {
         flippedAlbumID == album.id
+    }
+
+    public func isVinylPulledOut(_ album: Album) -> Bool {
+        vinylAlbumID == album.id
     }
 
     public func toggleHUDVisibility() {
@@ -337,7 +432,12 @@ public final class CoverFlowViewModel {
         }
     }
 
-    /// Jumps Cover Flow directly to the currently playing album (used by the "Now Playing" button).
+    public func toggleLyricsPanel() {
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
+            showLyricsPanel.toggle()
+        }
+    }
+
     public func jumpToNowPlayingAlbum() {
         guard let playingAlbum = currentPlayingAlbum else {
             if let centered = centeredAlbum {
@@ -354,6 +454,36 @@ public final class CoverFlowViewModel {
         }
     }
 
+    // MARK: - Lyrics Loading
+
+    public var lyricsTargetTrack: Track? {
+        currentTrack ?? centeredAlbum?.tracks.first
+    }
+
+    public func loadLyricsForActiveTrack(forceRefresh: Bool = false) {
+        lyricsTask?.cancel()
+        guard let track = lyricsTargetTrack else {
+            currentLyrics = nil
+            lyricsTrackTitle = nil
+            isLoadingLyrics = false
+            return
+        }
+        if !forceRefresh, lyricsTrackTitle == track.id, currentLyrics != nil {
+            return
+        }
+        isLoadingLyrics = true
+        lyricsTrackTitle = track.id
+        currentLyrics = nil
+
+        lyricsTask = Task { [weak self] in
+            guard let self else { return }
+            let fetched = await self.lyricsService.fetchLyrics(for: track)
+            guard !Task.isCancelled else { return }
+            self.currentLyrics = fetched
+            self.isLoadingLyrics = false
+        }
+    }
+
     // MARK: - Playback Controls
 
     public func playAlbum(_ album: Album, startingAt track: Track? = nil) {
@@ -366,6 +496,14 @@ public final class CoverFlowViewModel {
         if currentTrack != nil {
             playerEngine.togglePlayPause()
         } else if let album = centeredAlbum {
+            playAlbum(album)
+        }
+    }
+
+    public func togglePlayOrPlayAlbum(_ album: Album) {
+        if currentPlayingAlbum?.id == album.id, currentTrack != nil {
+            playerEngine.togglePlayPause()
+        } else {
             playAlbum(album)
         }
     }
@@ -412,7 +550,7 @@ public final class CoverFlowViewModel {
             Task { await appleMusicBridge.previousTrack() }
             return
         }
-        if currentTime > 3.0 {
+        if progress.currentTime > 3.0 {
             seek(to: 0)
             return
         }
@@ -431,8 +569,14 @@ public final class CoverFlowViewModel {
     }
 
     public func seek(to seconds: TimeInterval) {
-        currentTime = seconds
-        playerEngine.seek(to: seconds)
+        let clamped = max(0, min(max(progress.duration, 1), seconds))
+        progress.currentTime = clamped
+        playerEngine.seek(to: clamped)
+    }
+
+    public func seekBy(delta: TimeInterval) {
+        guard currentTrack != nil else { return }
+        seek(to: progress.currentTime + delta)
     }
 
     public func cycleRepeatMode() {

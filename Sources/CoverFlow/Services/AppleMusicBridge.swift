@@ -5,6 +5,7 @@ import iTunesLibrary
 
 public struct AppleMusicNowPlaying: Sendable, Equatable {
     public let isPlaying: Bool
+    public let isStopped: Bool
     public let persistentID: String?
     public let title: String?
     public let artist: String?
@@ -32,23 +33,17 @@ public enum AppleMusicError: LocalizedError, Sendable {
 }
 
 /// Hybrid Apple Music integration:
-/// 1. Primary library reader via Apple's native `iTunesLibrary.framework` (`ITLibrary`) — instant,
-///    reads full Apple Music / Music.app library + high-res artwork + explicit ratings.
-/// 2. Playback control & fallback library reader via in-process `NSAppleScript` targeting
-///    `application id "com.apple.Music"` (works on Slovak & English macOS alike) with proper
-///    macOS Automation TCC permission prompt (`AEDeterminePermissionToAutomateTarget`).
+/// 1. Native `iTunesLibrary.framework` (`ITLibrary`) for instant library, artwork & explicit metadata.
+/// 2. Locale-safe in-process `NSAppleScript` targeting `application id "com.apple.Music"` (never fails on
+///    Slovak `"Hudba"` or `«constant»` player state coercion or comma decimal separators!).
 public actor AppleMusicBridge {
     private static let musicBundleID = "com.apple.Music"
     private var artworkCache: [String: Data] = [:]
     private var artworkAttempted: Set<String> = []
-    private var cachedITLibraryItemsByPID: [String: URL] = [:]
 
     public init() {}
 
-    /// Fetches albums from Apple Music using `ITLibrary` first, falling back to `NSAppleScript`
-    /// (and also capturing the currently streaming track in Music.app if the library is empty).
     public func fetchLibraryAlbums(limit: Int = 2500) async throws -> [Album] {
-        // 1. Primary path: Native iTunesLibrary.framework (fast, includes artwork & explicit flags)
         var itLibraryError: Error?
         do {
             let nativeAlbums = try await loadViaITLibrary(limit: limit)
@@ -59,7 +54,6 @@ public actor AppleMusicBridge {
             itLibraryError = error
         }
 
-        // 2. Fallback path: Direct Music.app scripting via bundle ID `com.apple.Music`
         let permissionStatus = requestAutomationPermission(promptUser: true)
         if permissionStatus == OSStatus(errAEEventNotPermitted) {
             throw AppleMusicError.permissionDenied("Automatizácia pre Hudbu bola zamietnutá.")
@@ -80,7 +74,6 @@ public actor AppleMusicBridge {
             throw err
         }
 
-        // 3. If library playlist is empty, check if Music.app is currently streaming an Apple Music track
         if let nowPlaying = await pollNowPlaying(),
            let title = nowPlaying.title, !title.isEmpty {
             let pid = nowPlaying.persistentID ?? "streaming-now"
@@ -135,7 +128,6 @@ public actor AppleMusicBridge {
 
                     for item in allItems {
                         guard count < limit else { break }
-                        // Filter to music songs only (skip movies, podcasts, audiobooks)
                         guard item.mediaKind == .kindSong || item.mediaKind == .kindUnknown else { continue }
 
                         let title = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -235,7 +227,6 @@ public actor AppleMusicBridge {
     }
 
     private func loadViaAppleScript(limit: Int) async throws -> [Album] {
-        // Safely handles 0, 1, or many tracks and localized macOS app names via bundle ID
         let script = """
         tell application id "\(Self.musicBundleID)"
             if not running then launch
@@ -263,15 +254,15 @@ public actor AppleMusicBridge {
                     try
                         set tn to track number of t
                     end try
-                    set dur to 0
+                    set durTenths to 0
                     try
-                        set dur to duration of t
+                        set durTenths to round ((duration of t) * 10)
                     end try
                     set yr to 0
                     try
                         set yr to year of t
                     end try
-                    set end of outLines to (pid & tabChar & nm & tabChar & ar & tabChar & al & tabChar & (tn as text) & tabChar & (dur as text) & tabChar & (yr as text))
+                    set end of outLines to (pid & tabChar & nm & tabChar & ar & tabChar & al & tabChar & (tn as text) & tabChar & (durTenths as text) & tabChar & (yr as text))
                 end try
             end repeat
             set AppleScript's text item delimiters to linefeed
@@ -301,7 +292,8 @@ public actor AppleMusicBridge {
             let artistRaw = cols[2].trimmingCharacters(in: .whitespaces)
             let albumRaw = cols[3].trimmingCharacters(in: .whitespaces)
             let trackNum = Int(cols[4].trimmingCharacters(in: .whitespaces)) ?? 1
-            let duration = Double(cols[5].replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) ?? 0
+            let durTenths = Double(cols[5].trimmingCharacters(in: .whitespaces)) ?? 0
+            let duration = durTenths / 10.0
             let yearVal = Int(cols[6].trimmingCharacters(in: .whitespaces)) ?? 0
 
             let artist = artistRaw.isEmpty ? "Neznámy interpret" : artistRaw
@@ -357,7 +349,6 @@ public actor AppleMusicBridge {
         }
     }
 
-    /// Lazily fetches artwork data from Music.app for tracks that lacked artwork in ITLibrary.
     public func fetchArtwork(forTrackPersistentID pid: String) async -> Data? {
         if let cached = artworkCache[pid] {
             return cached
@@ -436,7 +427,34 @@ public actor AppleMusicBridge {
         return data
     }
 
-    /// Plays a track in Music.app by persistent ID, falling back to exact title + album match.
+    /// Reads embedded lyrics from a Music.app track if available.
+    public func fetchLyrics(forTrackPersistentID pid: String, title: String, album: String) async -> String? {
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: Self.musicBundleID)
+        guard !running.isEmpty else { return nil }
+
+        let safePID = escapeAppleScript(pid)
+        let safeTitle = escapeAppleScript(title)
+        let safeAlbum = escapeAppleScript(album)
+        let script = """
+        tell application id "\(Self.musicBundleID)"
+            try
+                set t to first track of first library playlist whose persistent ID is "\(safePID)"
+                return lyrics of t
+            on error
+                try
+                    set t to first track of first library playlist whose name is "\(safeTitle)" and album is "\(safeAlbum)"
+                    return lyrics of t
+                on error
+                    return ""
+                end try
+            end try
+        end tell
+        """
+        guard let text = try? await runAppleScript(script) else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
     public func playTrack(persistentID pid: String, title: String, album: String) async throws {
         _ = requestAutomationPermission(promptUser: true)
         let safePID = escapeAppleScript(pid)
@@ -489,7 +507,8 @@ public actor AppleMusicBridge {
 
     public func seek(to seconds: TimeInterval) async {
         let clamped = max(0, seconds)
-        _ = try? await runAppleScript("tell application id \"\(Self.musicBundleID)\" to set player position to \(clamped)")
+        let formatted = String(format: "%.1f", clamped)
+        _ = try? await runAppleScript("tell application id \"\(Self.musicBundleID)\" to set player position to \(formatted)")
     }
 
     public func setVolume(_ volume: Double) async {
@@ -497,30 +516,53 @@ public actor AppleMusicBridge {
         _ = try? await runAppleScript("tell application id \"\(Self.musicBundleID)\" to set sound volume to \(pct)")
     }
 
+    /// Locale-safe polling of Music.app playback state & exact position (uses explicit enum checks
+    /// and integer tenths-of-a-second so Slovak comma decimals and `«constant»` errors can NEVER happen!).
     public func pollNowPlaying() async -> AppleMusicNowPlaying? {
-        // Avoid launching Music.app just to poll
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: Self.musicBundleID)
         guard !running.isEmpty else { return nil }
 
         let script = """
         tell application id "\(Self.musicBundleID)"
-            set st to player state as text
+            set ps to player state
+            set st to "stopped"
+            if ps is playing then
+                set st to "playing"
+            else if ps is paused then
+                set st to "paused"
+            else if ps is fast forwarding then
+                set st to "playing"
+            else if ps is rewinding then
+                set st to "playing"
+            end if
             set vol to sound volume
+            set tabChar to character id 9
             if st is "stopped" then
-                return "STOPPED" & (character id 9) & vol
+                return "stopped" & tabChar & (vol as text)
             end if
             try
                 set t to current track
-                set pid to persistent ID of t
-                set nm to name of t
-                set ar to artist of t
-                set al to album of t
-                set pos to player position
-                set dur to duration of t
-                set tabChar to character id 9
-                return st & tabChar & pid & tabChar & nm & tabChar & ar & tabChar & al & tabChar & pos & tabChar & dur & tabChar & vol
+                set pid to (persistent ID of t) as text
+                set nm to (name of t) as text
+                set ar to ""
+                try
+                    set ar to (artist of t) as text
+                end try
+                set al to ""
+                try
+                    set al to (album of t) as text
+                end try
+                set posTenths to 0
+                try
+                    set posTenths to round ((player position) * 10)
+                end try
+                set durTenths to 0
+                try
+                    set durTenths to round ((duration of t) * 10)
+                end try
+                return st & tabChar & pid & tabChar & nm & tabChar & ar & tabChar & al & tabChar & (posTenths as text) & tabChar & (durTenths as text) & tabChar & (vol as text)
             on error
-                return "STOPPED" & (character id 9) & vol
+                return "stopped" & tabChar & (vol as text)
             end try
         end tell
         """
@@ -529,20 +571,21 @@ public actor AppleMusicBridge {
         guard !trimmed.isEmpty else { return nil }
 
         let cols = trimmed.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
-        if cols.first == "STOPPED" {
+        if cols.first == "stopped" {
             let vol = (Double(cols.dropFirst().first ?? "75") ?? 75) / 100.0
             return AppleMusicNowPlaying(
-                isPlaying: false, persistentID: nil, title: nil, artist: nil, album: nil,
+                isPlaying: false, isStopped: true, persistentID: nil, title: nil, artist: nil, album: nil,
                 position: 0, duration: 0, volume: vol
             )
         }
         guard cols.count >= 8 else { return nil }
         let isPlaying = (cols[0] == "playing")
-        let pos = Double(cols[5].replacingOccurrences(of: ",", with: ".")) ?? 0
-        let dur = Double(cols[6].replacingOccurrences(of: ",", with: ".")) ?? 0
+        let pos = (Double(cols[5]) ?? 0) / 10.0
+        let dur = (Double(cols[6]) ?? 0) / 10.0
         let vol = (Double(cols[7]) ?? 75) / 100.0
         return AppleMusicNowPlaying(
             isPlaying: isPlaying,
+            isStopped: false,
             persistentID: cols[1],
             title: cols[2],
             artist: cols[3],
@@ -563,8 +606,6 @@ public actor AppleMusicBridge {
         )
     }
 
-    /// Executes AppleScript natively in-process via `NSAppleScript` so TCC attributes
-    /// Automation permissions cleanly to `CoverFlow.app` itself.
     private func runAppleScript(_ source: String) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {

@@ -1,148 +1,288 @@
 import SwiftUI
 
-/// Classic dark glossy beveled button style inspired by iPad Music Flow & iOS 6.
+/// Classic dark glossy beveled button style inspired by iPad Music Flow & modern Apple glass.
 struct ClassicGlossyButtonStyle: ButtonStyle {
     var accent: Bool = false
     var compact: Bool = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: compact ? 11 : 12, weight: .semibold))
+            .font(.system(size: compact ? 11.5 : 12.5, weight: .semibold))
             .foregroundStyle(.white.opacity(configuration.isPressed ? 0.78 : 0.96))
-            .padding(.horizontal, compact ? 10 : 13)
-            .padding(.vertical, compact ? 4.5 : 6)
+            .padding(.horizontal, compact ? 11 : 14)
+            .padding(.vertical, compact ? 5.5 : 6.5)
             .background(
                 ZStack {
-                    RoundedRectangle(cornerRadius: 5.5)
+                    RoundedRectangle(cornerRadius: 7)
                         .fill(
                             LinearGradient(
                                 colors: accent
-                                    ? [Color(red: 0.24, green: 0.56, blue: 0.98), Color(red: 0.11, green: 0.35, blue: 0.78)]
-                                    : [Color(white: 0.28), Color(white: 0.14), Color(white: 0.11)],
+                                    ? [Color(red: 0.26, green: 0.58, blue: 1.0), Color(red: 0.12, green: 0.36, blue: 0.80)]
+                                    : [Color(white: 0.26), Color(white: 0.14), Color(white: 0.10)],
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
                         )
                     VStack(spacing: 0) {
-                        RoundedRectangle(cornerRadius: 4.5)
+                        RoundedRectangle(cornerRadius: 6)
                             .fill(Color.white.opacity(configuration.isPressed ? 0.04 : 0.14))
-                            .frame(height: compact ? 10 : 12)
+                            .frame(height: compact ? 11 : 13)
                         Spacer(minLength: 0)
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 5.5))
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
 
-                    RoundedRectangle(cornerRadius: 5.5)
-                        .strokeBorder(Color.white.opacity(accent ? 0.36 : 0.22), lineWidth: 0.75)
+                    RoundedRectangle(cornerRadius: 7)
+                        .strokeBorder(Color.white.opacity(accent ? 0.40 : 0.22), lineWidth: 0.8)
                 }
             )
-            .shadow(color: .black.opacity(0.55), radius: 2.5, y: 1)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
+            .shadow(color: .black.opacity(0.55), radius: 3, y: 1.5)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
-/// Custom classic glossy slider with recessed track, bright active fill, and gleaming metallic circular thumb
-/// (matching the iconic volume & timeline scrubbers in iPad Music Flow).
-struct ClassicGlossySlider: View {
-    @Binding var value: Double
+/// Sculpted circular glass icon button used for the upgraded transport, vinyl & lyrics controls.
+struct TransportCircleButton: View {
+    let systemName: String
+    var diameter: CGFloat = 34
+    var iconSize: CGFloat = 15
+    var isPrimary: Bool = false
+    var isActive: Bool = false
+    var helpText: String
+    let action: () -> Void
+
+    @ViewState private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle()
+                    .fill(backgroundGradient)
+                    .overlay(
+                        Circle()
+                            .strokeBorder(borderColor, lineWidth: isPrimary ? 1.1 : 0.8)
+                    )
+                    .shadow(color: shadowColor, radius: isPrimary ? 8 : 3, y: isPrimary ? 3 : 1)
+
+                Image(systemName: systemName)
+                    .font(.system(size: iconSize, weight: isPrimary ? .bold : .semibold))
+                    .foregroundStyle(foregroundColor)
+                    .offset(x: (isPrimary && systemName == "play.fill") ? 1.5 : 0)
+            }
+            .frame(width: diameter, height: diameter)
+            .scaleEffect(isHovering ? 1.06 : 1.0)
+            .animation(.easeOut(duration: 0.14), value: isHovering)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            isHovering = hovering
+        }
+        .help(helpText)
+    }
+
+    private var backgroundGradient: LinearGradient {
+        if isPrimary {
+            return LinearGradient(
+                colors: isHovering
+                    ? [Color.white, Color(white: 0.86)]
+                    : [Color(white: 0.96), Color(white: 0.78)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        if isActive {
+            return LinearGradient(
+                colors: [Color(red: 0.28, green: 0.62, blue: 1.0).opacity(0.45), Color(red: 0.14, green: 0.36, blue: 0.78).opacity(0.45)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        return LinearGradient(
+            colors: isHovering
+                ? [Color.white.opacity(0.20), Color.white.opacity(0.10)]
+                : [Color.white.opacity(0.10), Color.white.opacity(0.04)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    private var borderColor: Color {
+        if isPrimary { return Color.white.opacity(0.75) }
+        if isActive { return Color(red: 0.45, green: 0.78, blue: 1.0).opacity(0.65) }
+        return Color.white.opacity(isHovering ? 0.32 : 0.14)
+    }
+
+    private var foregroundColor: Color {
+        if isPrimary { return Color.black.opacity(0.90) }
+        if isActive { return Color(red: 0.56, green: 0.84, blue: 1.0) }
+        return Color.white.opacity(isHovering ? 1.0 : 0.88)
+    }
+
+    private var shadowColor: Color {
+        isPrimary ? Color.white.opacity(0.18) : Color.black.opacity(0.40)
+    }
+}
+
+/// Tactile interactive glossy slider with instant click-to-seek, smooth drag-to-seek,
+/// hover expansion, glowing fill, and metallic thumb knob.
+struct InteractiveGlassSlider: View {
+    var value: Double
     var range: ClosedRange<Double>
     var fillColors: [Color]
-    var knobSize: CGFloat = 13
-    var trackHeight: CGFloat = 6
+    var trackHeight: CGFloat = 7
+    var activeTrackHeight: CGFloat = 9
+    var knobSize: CGFloat = 14
     var disabled: Bool = false
-    var onEditingChanged: ((Bool) -> Void)? = nil
+    var onDragChanged: (Double) -> Void
+    var onDragEnded: (Double) -> Void
 
+    @ViewState private var isHovering = false
     @ViewState private var isDragging = false
 
     var body: some View {
         GeometryReader { geo in
-            let width = max(24, geo.size.width)
+            let width = max(32, geo.size.width)
             let span = max(0.0001, range.upperBound - range.lowerBound)
             let normalized = max(0, min(1, (value - range.lowerBound) / span))
+            let currentTrackHeight = (isDragging || isHovering) && !disabled ? activeTrackHeight : trackHeight
+            let currentKnobSize = isDragging ? knobSize + 3 : (isHovering ? knobSize + 1 : knobSize)
             let usable = max(1, width - knobSize)
             let knobCenterX = knobSize / 2 + normalized * usable
 
             ZStack(alignment: .leading) {
-                // Recessed dark glossy groove
+                // Recessed frosted track groove
                 Capsule()
                     .fill(
                         LinearGradient(
-                            colors: [Color(white: 0.06), Color(white: 0.18)],
+                            colors: [Color.black.opacity(0.55), Color.white.opacity(0.14)],
                             startPoint: .top,
                             endPoint: .bottom
                         )
                     )
                     .overlay(
                         Capsule()
-                            .strokeBorder(Color.white.opacity(0.20), lineWidth: 0.7)
+                            .strokeBorder(Color.white.opacity(isHovering ? 0.28 : 0.16), lineWidth: 0.8)
                     )
-                    .frame(height: trackHeight)
+                    .frame(height: currentTrackHeight)
 
-                // Illuminated progress fill
+                // Luminous progress fill
                 Capsule()
                     .fill(
                         LinearGradient(
                             colors: fillColors,
-                            startPoint: .top,
-                            endPoint: .bottom
+                            startPoint: .leading,
+                            endPoint: .trailing
                         )
                     )
-                    .frame(width: max(trackHeight, knobCenterX), height: trackHeight - 1)
+                    .shadow(color: (fillColors.last ?? .white).opacity(isDragging ? 0.55 : 0.25), radius: 6)
+                    .frame(width: max(currentTrackHeight, knobCenterX), height: currentTrackHeight)
+                    .opacity(disabled ? 0.35 : 1.0)
 
-                // Metallic silver glossy thumb knob
+                // Gleaming metallic silver thumb knob
                 Circle()
                     .fill(
                         RadialGradient(
-                            colors: [Color.white, Color(white: 0.80), Color(white: 0.56)],
-                            center: UnitPoint(x: 0.35, y: 0.3),
+                            colors: [Color.white, Color(white: 0.86), Color(white: 0.64)],
+                            center: UnitPoint(x: 0.35, y: 0.30),
                             startRadius: 1,
-                            endRadius: knobSize * 0.7
+                            endRadius: currentKnobSize * 0.72
                         )
                     )
-                    .overlay(Circle().strokeBorder(Color.black.opacity(0.45), lineWidth: 0.6))
-                    .shadow(color: .black.opacity(0.65), radius: 2, y: 1)
-                    .frame(width: isDragging ? knobSize + 2 : knobSize, height: isDragging ? knobSize + 2 : knobSize)
-                    .offset(x: max(0, min(usable, knobCenterX - knobSize / 2)))
-                    .opacity(disabled ? 0.35 : 1.0)
+                    .overlay(Circle().strokeBorder(Color.black.opacity(0.35), lineWidth: 0.6))
+                    .shadow(color: .black.opacity(0.65), radius: 3, y: 1)
+                    .frame(width: currentKnobSize, height: currentKnobSize)
+                    .offset(x: max(0, min(width - currentKnobSize, knobCenterX - currentKnobSize / 2)))
+                    .opacity(disabled ? 0.30 : 1.0)
             }
-            .frame(height: max(knobSize + 4, 18))
+            .frame(height: max(knobSize + 8, 22))
             .contentShape(Rectangle())
+            .animation(.easeOut(duration: 0.14), value: isHovering)
+            .animation(.easeOut(duration: 0.10), value: isDragging)
+            .onHover { hovering in
+                isHovering = hovering
+            }
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { drag in
                         guard !disabled else { return }
-                        if !isDragging {
-                            isDragging = true
-                            onEditingChanged?(true)
-                        }
+                        isDragging = true
                         let ratio = max(0, min(1, (drag.location.x - knobSize / 2) / usable))
-                        value = range.lowerBound + ratio * span
+                        let target = range.lowerBound + ratio * span
+                        onDragChanged(target)
                     }
-                    .onEnded { _ in
+                    .onEnded { drag in
                         guard !disabled else { return }
+                        let ratio = max(0, min(1, (drag.location.x - knobSize / 2) / usable))
+                        let target = range.lowerBound + ratio * span
                         isDragging = false
-                        onEditingChanged?(false)
+                        onDragEnded(target)
                     }
             )
         }
-        .frame(height: max(knobSize + 4, 18))
+        .frame(height: max(knobSize + 8, 22))
     }
 }
 
-/// Unified collapsible top HUD bar directly inspired by Music Flow for iPad:
-/// [Traffic Lights] [Hide] [Volume] [Source]  |  [Prev Play/Pause Next + Time Scrubber]  |  [Now Playing] [Search]
+/// Isolated playback timeline scrubber that observes ONLY `PlaybackProgress`.
+/// Guarantees smooth scrubbing & live time updates while keeping the 3D Cover Flow at 120fps.
+struct PlaybackTimelineScrubberView: View {
+    let progress: PlaybackProgress
+    let hasTrack: Bool
+    let onSeek: (TimeInterval) -> Void
+
+    @ViewState private var isScrubbing = false
+    @ViewState private var scrubPreviewTime: TimeInterval = 0
+
+    var body: some View {
+        let totalDur = max(progress.duration, 1)
+        let shownTime = isScrubbing ? scrubPreviewTime : min(progress.currentTime, totalDur)
+        let remaining = max(0, totalDur - shownTime)
+
+        HStack(spacing: 10) {
+            Text(TimeFormatter.format(shownTime))
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .foregroundStyle(.white.opacity(hasTrack ? 0.84 : 0.40))
+                .frame(width: 40, alignment: .trailing)
+
+            InteractiveGlassSlider(
+                value: shownTime,
+                range: 0...totalDur,
+                fillColors: [
+                    Color.white.opacity(0.95),
+                    Color(red: 0.52, green: 0.82, blue: 1.0)
+                ],
+                trackHeight: 7,
+                activeTrackHeight: 9.5,
+                knobSize: 15,
+                disabled: !hasTrack,
+                onDragChanged: { newVal in
+                    isScrubbing = true
+                    scrubPreviewTime = newVal
+                },
+                onDragEnded: { finalVal in
+                    scrubPreviewTime = finalVal
+                    isScrubbing = false
+                    onSeek(finalVal)
+                }
+            )
+
+            Text("-\(TimeFormatter.format(remaining))")
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .foregroundStyle(.white.opacity(hasTrack ? 0.84 : 0.40))
+                .frame(width: 44, alignment: .leading)
+        }
+    }
+}
+
+/// Redesigned unified collapsible top HUD bar:
+/// Larger sculpted transport buttons, gorgeous glowing timeline scrubber, vinyl & lyrics buttons,
+/// fixed widths so pausing/stopping NEVER shifts layout or stutters animations.
 struct UnifiedTopHUDView: View {
     @Bindable var viewModel: CoverFlowViewModel
     var isSearchFocused: FocusState<Bool>.Binding
 
-    @ViewState private var isScrubbingTime = false
-    @ViewState private var scrubPreviewTime: TimeInterval = 0
-
     var body: some View {
-        let displayTime = isScrubbingTime ? scrubPreviewTime : viewModel.currentTime
-        let totalDur = max(viewModel.duration, 1)
-        let remaining = max(0, totalDur - displayTime)
-
-        HStack(spacing: 12) {
+        HStack(spacing: 14) {
             // Left cluster: Hide + Volume + Library Source menu
             HStack(spacing: 10) {
                 Button("Skryť") {
@@ -151,26 +291,30 @@ struct UnifiedTopHUDView: View {
                 .buttonStyle(ClassicGlossyButtonStyle(compact: true))
                 .help("Skryť hornú lištu (H)")
 
-                // Classic blue-filled Volume slider
+                // Upgraded blue-illuminated Volume control
                 HStack(spacing: 6) {
                     Button {
                         viewModel.volume = viewModel.volume > 0.01 ? 0 : 0.8
                     } label: {
                         Image(systemName: viewModel.volume < 0.01 ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.86))
-                            .frame(width: 16)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.88))
+                            .frame(width: 18)
                     }
                     .buttonStyle(.plain)
+                    .help("Stlmiť / Zapnúť zvuk (M)")
 
-                    ClassicGlossySlider(
-                        value: $viewModel.volume,
+                    InteractiveGlassSlider(
+                        value: viewModel.volume,
                         range: 0...1,
-                        fillColors: [Color(red: 0.42, green: 0.74, blue: 1.0), Color(red: 0.16, green: 0.46, blue: 0.92)],
-                        knobSize: 12,
-                        trackHeight: 5.5
+                        fillColors: [Color(red: 0.25, green: 0.56, blue: 0.98), Color(red: 0.48, green: 0.80, blue: 1.0)],
+                        trackHeight: 6.5,
+                        activeTrackHeight: 8,
+                        knobSize: 13.5,
+                        onDragChanged: { val in viewModel.volume = val },
+                        onDragEnded: { val in viewModel.volume = val }
                     )
-                    .frame(width: 82)
+                    .frame(width: 86)
                 }
 
                 // Compact Library Source & Settings menu
@@ -218,9 +362,9 @@ struct UnifiedTopHUDView: View {
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: viewModel.selectedSource.systemImage)
-                            .font(.system(size: 10.5, weight: .semibold))
-                        Text(viewModel.selectedSource.rawValue)
                             .font(.system(size: 11, weight: .semibold))
+                        Text(viewModel.selectedSource.rawValue)
+                            .font(.system(size: 11.5, weight: .semibold))
                             .lineLimit(1)
                         Image(systemName: "chevron.down")
                             .font(.system(size: 8.5, weight: .bold))
@@ -229,10 +373,10 @@ struct UnifiedTopHUDView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4.5)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5.5)
                 .background(
-                    RoundedRectangle(cornerRadius: 5.5)
+                    RoundedRectangle(cornerRadius: 7)
                         .fill(
                             LinearGradient(
                                 colors: [Color(white: 0.25), Color(white: 0.13)],
@@ -240,110 +384,139 @@ struct UnifiedTopHUDView: View {
                                 endPoint: .bottom
                             )
                         )
-                        .overlay(RoundedRectangle(cornerRadius: 5.5).strokeBorder(Color.white.opacity(0.20), lineWidth: 0.7))
+                        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Color.white.opacity(0.20), lineWidth: 0.75))
                 )
                 .foregroundStyle(.white)
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 6)
 
-            // Center cluster: Iconic 2-row transport buttons + glossy timeline scrubber
-            VStack(spacing: 3) {
-                HStack(spacing: 18) {
-                    Button {
+            // Center cluster: Upgraded frosted-glass Playback Control Capsule with larger buttons & wide scrubber
+            VStack(spacing: 4) {
+                HStack(spacing: 14) {
+                    TransportCircleButton(
+                        systemName: "shuffle",
+                        diameter: 30,
+                        iconSize: 12,
+                        isActive: viewModel.isShuffled,
+                        helpText: "Náhodné poradie (S)"
+                    ) {
                         viewModel.isShuffled.toggle()
-                    } label: {
-                        Image(systemName: "shuffle")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(viewModel.isShuffled ? Color(red: 0.42, green: 0.76, blue: 1.0) : Color.white.opacity(0.45))
                     }
-                    .buttonStyle(.plain)
-                    .help("Náhodné poradie")
 
-                    Button {
+                    TransportCircleButton(
+                        systemName: "backward.end.fill",
+                        diameter: 36,
+                        iconSize: 15,
+                        helpText: "Predchádzajúca skladba (⌘←)"
+                    ) {
                         viewModel.previousTrack()
-                    } label: {
-                        Image(systemName: "backward.end.fill")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.92))
                     }
-                    .buttonStyle(.plain)
-                    .help("Predchádzajúca skladba (⌘←)")
 
-                    Button {
+                    TransportCircleButton(
+                        systemName: viewModel.isPlaying ? "pause.fill" : "play.fill",
+                        diameter: 42,
+                        iconSize: 18,
+                        isPrimary: true,
+                        helpText: "Prehrať / Pozastaviť (Medzerník)"
+                    ) {
                         viewModel.togglePlayPause()
-                    } label: {
-                        Image(systemName: viewModel.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 22, height: 18)
                     }
-                    .buttonStyle(.plain)
-                    .help("Prehrať / Pozastaviť (Medzerník)")
 
-                    Button {
+                    TransportCircleButton(
+                        systemName: "forward.end.fill",
+                        diameter: 36,
+                        iconSize: 15,
+                        helpText: "Ďalšia skladba (⌘→)"
+                    ) {
                         viewModel.nextTrack()
-                    } label: {
-                        Image(systemName: "forward.end.fill")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.92))
                     }
-                    .buttonStyle(.plain)
-                    .help("Ďalšia skladba (⌘→)")
 
-                    Button {
+                    TransportCircleButton(
+                        systemName: viewModel.repeatMode.systemImage,
+                        diameter: 30,
+                        iconSize: 12,
+                        isActive: viewModel.repeatMode != .off,
+                        helpText: "Opakovanie (R)"
+                    ) {
                         viewModel.cycleRepeatMode()
-                    } label: {
-                        Image(systemName: viewModel.repeatMode.systemImage)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(viewModel.repeatMode != .off ? Color(red: 0.42, green: 0.76, blue: 1.0) : Color.white.opacity(0.45))
                     }
-                    .buttonStyle(.plain)
-                    .help("Opakovanie")
                 }
 
-                HStack(spacing: 8) {
-                    Text(TimeFormatter.format(displayTime))
-                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.78))
-                        .frame(width: 36, alignment: .trailing)
+                // Compact now-playing track strip + wide interactive timeline scrubber
+                VStack(spacing: 1) {
+                    Group {
+                        if let track = viewModel.currentTrack {
+                            HStack(spacing: 5) {
+                                Text(track.title)
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.92))
+                                    .lineLimit(1)
+                                Text("— \(track.artist)")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.white.opacity(0.56))
+                                    .lineLimit(1)
+                            }
+                        } else {
+                            Text("Vyber album a stlač Medzerník alebo klikni na vrch obalu pre vinyl")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.white.opacity(0.42))
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(height: 14)
 
-                    ClassicGlossySlider(
-                        value: Binding(
-                            get: { isScrubbingTime ? scrubPreviewTime : viewModel.currentTime },
-                            set: { newVal in
-                                scrubPreviewTime = newVal
-                                if !isScrubbingTime {
-                                    viewModel.seek(to: newVal)
-                                }
-                            }
-                        ),
-                        range: 0...totalDur,
-                        fillColors: [Color.white.opacity(0.92), Color(white: 0.68)],
-                        knobSize: 12,
-                        trackHeight: 5,
-                        disabled: viewModel.currentTrack == nil,
-                        onEditingChanged: { editing in
-                            isScrubbingTime = editing
-                            if !editing {
-                                viewModel.seek(to: scrubPreviewTime)
-                            }
+                    PlaybackTimelineScrubberView(
+                        progress: viewModel.progress,
+                        hasTrack: viewModel.currentTrack != nil,
+                        onSeek: { seconds in
+                            viewModel.seek(to: seconds)
                         }
                     )
-                    .frame(minWidth: 160, maxWidth: 270)
-
-                    Text("-\(TimeFormatter.format(remaining))")
-                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.78))
-                        .frame(width: 40, alignment: .leading)
                 }
             }
-            .frame(maxWidth: 365)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .frame(minWidth: 340, maxWidth: 460)
+            .background(
+                RoundedRectangle(cornerRadius: 13)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.08), Color.black.opacity(0.32)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 13)
+                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.8)
+                    )
+            )
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 6)
 
-            // Right cluster: Now Playing button + Classic rounded Search bar
-            HStack(spacing: 9) {
+            // Right cluster: Vinyl + Lyrics + Now Playing (fixed width) + Search
+            HStack(spacing: 8) {
+                TransportCircleButton(
+                    systemName: "opticaldisc",
+                    diameter: 34,
+                    iconSize: 15,
+                    isActive: viewModel.vinylAlbumID != nil,
+                    helpText: "Vytiahnuť / zasunúť vinyl (V)"
+                ) {
+                    viewModel.toggleVinylCenteredAlbum()
+                }
+
+                TransportCircleButton(
+                    systemName: "quote.bubble.fill",
+                    diameter: 34,
+                    iconSize: 14,
+                    isActive: viewModel.showLyricsPanel,
+                    helpText: "Text piesne (L)"
+                ) {
+                    viewModel.toggleLyricsPanel()
+                }
+
                 Button {
                     if viewModel.currentTrack == nil {
                         viewModel.jumpToNowPlayingAlbum()
@@ -351,25 +524,26 @@ struct UnifiedTopHUDView: View {
                     viewModel.showNowPlayingSheet.toggle()
                 } label: {
                     HStack(spacing: 5) {
-                        if viewModel.isPlaying {
-                            Circle()
-                                .fill(Color(red: 0.35, green: 0.75, blue: 1.0))
-                                .frame(width: 6, height: 6)
-                        }
+                        // Fixed indicator dot (opacity only -> zero layout shift on pause!)
+                        Circle()
+                            .fill(Color(red: 0.36, green: 0.76, blue: 1.0))
+                            .frame(width: 6, height: 6)
+                            .opacity(viewModel.isPlaying ? 1.0 : 0.22)
+                            .animation(.easeInOut(duration: 0.2), value: viewModel.isPlaying)
                         Text("Now Playing")
                             .lineLimit(1)
                     }
                 }
                 .buttonStyle(ClassicGlossyButtonStyle(accent: viewModel.showNowPlayingSheet, compact: true))
-                .help("Zobraziť práve prehrávanú skladbu a frontu")
+                .help("Zobraziť práve prehrávanú skladbu a frontu (N)")
                 .popover(isPresented: $viewModel.showNowPlayingSheet, arrowEdge: .bottom) {
                     NowPlayingPopoverView(viewModel: viewModel)
                 }
 
-                // Classic glossy white/silver rounded Search field (as in iPad Music Flow)
+                // Classic rounded Search field
                 HStack(spacing: 5) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(Color(white: 0.42))
 
                     TextField("Search", text: $viewModel.searchQuery)
@@ -377,7 +551,7 @@ struct UnifiedTopHUDView: View {
                         .font(.system(size: 12))
                         .foregroundStyle(Color(white: 0.12))
                         .focused(isSearchFocused)
-                        .frame(width: 125)
+                        .frame(width: 112)
 
                     if !viewModel.searchQuery.isEmpty {
                         Button {
@@ -390,13 +564,13 @@ struct UnifiedTopHUDView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5.5)
                 .background(
                     Capsule()
                         .fill(
                             LinearGradient(
-                                colors: [Color(white: 0.94), Color(white: 0.84)],
+                                colors: [Color(white: 0.95), Color(white: 0.84)],
                                 startPoint: .top,
                                 endPoint: .bottom
                             )
@@ -407,32 +581,26 @@ struct UnifiedTopHUDView: View {
         }
         .padding(.leading, 80)
         .padding(.trailing, 14)
-        .padding(.top, 7)
-        .padding(.bottom, 7)
+        .padding(.vertical, 7)
         .background(
             ZStack {
                 LinearGradient(
                     colors: [
-                        Color(white: 0.17).opacity(0.92),
+                        Color(white: 0.15).opacity(0.92),
                         Color(white: 0.08).opacity(0.94),
                         Color(white: 0.04).opacity(0.96)
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
-                // Glossy top specular line
                 VStack(spacing: 0) {
-                    Rectangle()
-                        .fill(Color.white.opacity(0.14))
-                        .frame(height: 0.8)
+                    Rectangle().fill(Color.white.opacity(0.14)).frame(height: 0.8)
                     Spacer()
-                    Rectangle()
-                        .fill(Color.white.opacity(0.12))
-                        .frame(height: 0.8)
+                    Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.8)
                 }
             }
         )
-        .shadow(color: .black.opacity(0.55), radius: 10, y: 4)
+        .shadow(color: .black.opacity(0.55), radius: 12, y: 4)
     }
 }
 
@@ -449,15 +617,15 @@ struct HiddenHUDRevealPill: View {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9.5, weight: .bold))
                 Text("Zobraziť")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 11.5, weight: .semibold))
             }
-            .foregroundStyle(.white.opacity(isHovering ? 0.96 : 0.72))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
+            .foregroundStyle(.white.opacity(isHovering ? 0.96 : 0.74))
+            .padding(.horizontal, 11)
+            .padding(.vertical, 5.5)
             .background(
                 Capsule()
-                    .fill(Color.black.opacity(isHovering ? 0.74 : 0.42))
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(isHovering ? 0.30 : 0.14), lineWidth: 0.8))
+                    .fill(Color.black.opacity(isHovering ? 0.76 : 0.44))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(isHovering ? 0.30 : 0.15), lineWidth: 0.8))
             )
         }
         .buttonStyle(.plain)
@@ -522,11 +690,10 @@ struct NowPlayingPopoverView: View {
                     .buttonStyle(ClassicGlossyButtonStyle(accent: true, compact: true))
 
                     Button {
-                        viewModel.jumpToNowPlayingAlbum()
                         viewModel.showNowPlayingSheet = false
-                        viewModel.toggleFlipCenteredAlbum()
+                        viewModel.toggleLyricsPanel()
                     } label: {
-                        Label("Zoznam skladieb", systemImage: "list.bullet")
+                        Label("Text piesne", systemImage: "quote.bubble")
                     }
                     .buttonStyle(ClassicGlossyButtonStyle(compact: true))
                 }
@@ -592,7 +759,7 @@ struct NowPlayingPopoverView: View {
             }
         }
         .padding(14)
-        .frame(width: 310)
+        .frame(width: 315)
         .background(Color(white: 0.09))
     }
 }

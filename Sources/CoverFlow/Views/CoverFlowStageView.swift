@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// Full-bleed 3D Cover Flow stage fusing:
-/// - Dynamic ambient artwork-extracted blurred color aura (iOS 17 Apple Music concept)
-/// - Large commanding hero covers, dramatic 3D side wings & crisp mirror floor reflections (iPad Music Flow)
+/// - Dynamic ambient artwork-extracted blurred color aura (iOS 17 Apple Music)
+/// - Large commanding hero covers, dramatic 3D side wings & crisp mirror reflections (iPad Music Flow)
+/// - Pull-out spinning 12-inch vinyl LP when clicking the top of the centered album cover
 struct CoverFlowStageView: View {
     @Bindable var viewModel: CoverFlowViewModel
     @ViewState private var dragStartPosition: CGFloat?
@@ -12,14 +13,14 @@ struct CoverFlowStageView: View {
         GeometryReader { geometry in
             let stageWidth = geometry.size.width
             let stageHeight = geometry.size.height
-            let hudAllowance: CGFloat = viewModel.isHUDHidden ? 16 : 62
+            let hudAllowance: CGFloat = viewModel.isHUDHidden ? 18 : 92
             let usableHeight = max(280, stageHeight - hudAllowance)
-            let coverSize = min(max(220, usableHeight * 0.56), min(430, stageWidth * 0.38))
+            let coverSize = min(max(210, usableHeight * 0.54), min(410, stageWidth * 0.36))
             let albums = viewModel.activeAlbums
             let palette = viewModel.activeAmbientPalette
+            let isVinylVisible = (viewModel.vinylAlbumID != nil)
 
             ZStack {
-                // Dynamic blurred ambient artwork glow blended into a classic dark glossy stage
                 stageBackdrop(palette: palette, coverSize: coverSize, stageHeight: stageHeight)
 
                 if albums.isEmpty {
@@ -37,6 +38,7 @@ struct CoverFlowStageView: View {
                             let transform = CoverFlowLayoutMath.transform(for: delta, coverSize: coverSize)
                             let isCentered = (index == viewModel.currentIndex && abs(delta) < 0.35)
                             let isAlbumPlaying = viewModel.isPlaying && viewModel.currentPlayingAlbum?.id == album.id
+                            let isVinylOut = isCentered && viewModel.isVinylPulledOut(album)
 
                             CoverCardView(
                                 album: album,
@@ -44,6 +46,7 @@ struct CoverFlowStageView: View {
                                 size: coverSize,
                                 isCentered: isCentered,
                                 isFlipped: viewModel.isAlbumFlipped(album),
+                                isVinylOut: isVinylOut,
                                 dimming: transform.dimming,
                                 isAlbumPlaying: isAlbumPlaying,
                                 playingTrackID: viewModel.currentTrack?.id,
@@ -57,6 +60,12 @@ struct CoverFlowStageView: View {
                                 onDoubleTapCover: {
                                     viewModel.selectAlbum(at: index, animated: true)
                                     viewModel.playAlbum(album)
+                                },
+                                onTapTopForVinyl: {
+                                    viewModel.toggleVinylCenteredAlbum()
+                                },
+                                onTapVinylDisc: {
+                                    viewModel.togglePlayOrPlayAlbum(album)
                                 },
                                 onFlipToggle: {
                                     viewModel.toggleFlipCenteredAlbum()
@@ -73,11 +82,15 @@ struct CoverFlowStageView: View {
                                 anchorZ: 0,
                                 perspective: 0.42
                             )
-                            .offset(x: transform.xOffset, y: coverSize * 0.16 + (viewModel.isHUDHidden ? 0 : 18))
+                            .offset(
+                                x: transform.xOffset,
+                                y: coverSize * 0.16 + (viewModel.isHUDHidden ? 4 : 32) + (isVinylVisible ? 26 : 0)
+                            )
                             .opacity(transform.opacity)
                             .zIndex(transform.zIndex)
                         }
                     }
+                    .animation(.spring(response: 0.50, dampingFraction: 0.82), value: isVinylVisible)
                     .frame(width: stageWidth, height: stageHeight)
                     .contentShape(Rectangle())
                     .gesture(
@@ -86,6 +99,7 @@ struct CoverFlowStageView: View {
                                 if dragStartPosition == nil {
                                     dragStartPosition = viewModel.scrollPosition
                                     viewModel.flippedAlbumID = nil
+                                    viewModel.vinylAlbumID = nil
                                 }
                                 guard let start = dragStartPosition else { return }
                                 let sensitivity = max(coverSize * 0.52, 115)
@@ -108,19 +122,19 @@ struct CoverFlowStageView: View {
                             }
                     )
 
-                    // Centered Album / Artist caption layered cleanly over the bottom reflection + subtle edge scrubber
+                    // Fixed-height centered metadata caption + auto-subtle bottom scrubber
                     if let centered = viewModel.centeredAlbum {
-                        VStack(spacing: 12) {
+                        VStack(spacing: 10) {
                             Spacer()
                             albumMetadataCaption(album: centered)
                             ClassicCoverFlowScrollbar(viewModel: viewModel)
-                                .opacity(isHoveringBottomEdge ? 0.95 : 0.30)
+                                .opacity(isHoveringBottomEdge ? 0.95 : 0.28)
                                 .animation(.easeInOut(duration: 0.22), value: isHoveringBottomEdge)
                                 .onHover { hovering in
                                     isHoveringBottomEdge = hovering
                                 }
                         }
-                        .padding(.bottom, 16)
+                        .padding(.bottom, 14)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
@@ -130,23 +144,20 @@ struct CoverFlowStageView: View {
 
     private func stageBackdrop(palette: AmbientPalette, coverSize: CGFloat, stageHeight: CGFloat) -> some View {
         ZStack {
-            // Deep obsidian base
             Color(red: 0.02, green: 0.025, blue: 0.035)
 
             if viewModel.isAmbientGlowEnabled {
-                // Lush iOS 17 Apple Music dynamic blurred album color aura
                 RadialGradient(
                     colors: [
                         palette.primaryColor.opacity(0.62),
                         palette.secondaryColor.opacity(0.38),
                         Color.black.opacity(0.92)
                     ],
-                    center: UnitPoint(x: 0.5, y: 0.48),
+                    center: UnitPoint(x: 0.5, y: 0.50),
                     startRadius: 30,
                     endRadius: max(460, coverSize * 2.15)
                 )
 
-                // Soft atmospheric secondary bloom on left/right edges for cinematic depth
                 LinearGradient(
                     colors: [
                         palette.secondaryColor.opacity(0.42),
@@ -157,7 +168,6 @@ struct CoverFlowStageView: View {
                     endPoint: .bottomTrailing
                 )
             } else {
-                // Classic pure pitch-black stage with subtle overhead spotlight
                 Color.black
                 RadialGradient(
                     colors: [
@@ -165,20 +175,19 @@ struct CoverFlowStageView: View {
                         Color.white.opacity(0.02),
                         Color.clear
                     ],
-                    center: UnitPoint(x: 0.5, y: 0.45),
+                    center: UnitPoint(x: 0.5, y: 0.48),
                     startRadius: 20,
                     endRadius: max(280, coverSize * 1.55)
                 )
             }
 
-            // Dark glossy vignette framing the edges & grounding the reflection floor
             VStack(spacing: 0) {
                 LinearGradient(
                     colors: [Color.black.opacity(0.50), Color.clear],
                     startPoint: .top,
                     endPoint: .bottom
                 )
-                .frame(height: stageHeight * 0.20)
+                .frame(height: stageHeight * 0.22)
 
                 Spacer()
 
@@ -205,7 +214,7 @@ struct CoverFlowStageView: View {
         return VStack(spacing: 3) {
             HStack(spacing: 6) {
                 Text(album.title)
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.system(size: 16.5, weight: .bold))
                     .foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.9), radius: 5, y: 1)
                     .lineLimit(1)
@@ -221,21 +230,23 @@ struct CoverFlowStageView: View {
                 .shadow(color: .black.opacity(0.85), radius: 4, y: 1)
                 .lineLimit(1)
 
+            // Fixed-height third line prevents any layout jump when pausing/resuming
             HStack(spacing: 8) {
                 if let activeTrack {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 5) {
                         Image(systemName: viewModel.isPlaying ? "waveform" : "pause.fill")
                             .font(.system(size: 9.5, weight: .bold))
                             .foregroundStyle(Color(red: 0.45, green: 0.78, blue: 1.0))
+                            .frame(width: 12)
                         Text(activeTrack.title)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.82))
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.84))
                             .lineLimit(1)
                     }
                 } else {
                     Text(album.subtitleSummary)
                         .font(.system(size: 11))
-                        .foregroundStyle(Color.white.opacity(0.48))
+                        .foregroundStyle(Color.white.opacity(0.50))
                 }
 
                 if !viewModel.activeAlbums.isEmpty {
@@ -247,7 +258,7 @@ struct CoverFlowStageView: View {
                         .background(Capsule().fill(Color.white.opacity(0.08)))
                 }
             }
-            .padding(.top, 1)
+            .frame(height: 18)
         }
         .padding(.horizontal, 24)
     }

@@ -27,10 +27,10 @@ struct CoverFlowApp: App {
     var body: some Scene {
         WindowGroup("CoverFlow") {
             ContentView(viewModel: viewModel)
-                .frame(minWidth: 880, minHeight: 540)
+                .frame(minWidth: 960, minHeight: 560)
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1200, height: 720)
+        .defaultSize(width: 1240, height: 740)
         .commands {
             CommandGroup(after: .newItem) {
                 Button("Pridať priečinok s hudbou…") {
@@ -58,6 +58,16 @@ struct CoverFlowApp: App {
                 }
                 .keyboardShortcut("h", modifiers: [.command, .shift])
 
+                Button(viewModel.showLyricsPanel ? "Skryť text piesne" : "Zobraziť text piesne") {
+                    viewModel.toggleLyricsPanel()
+                }
+                .keyboardShortcut("l", modifiers: [.command])
+
+                Button(viewModel.vinylAlbumID != nil ? "Zasunúť vinyl" : "Vytiahnuť vinyl z obalu") {
+                    viewModel.toggleVinylCenteredAlbum()
+                }
+                .keyboardShortcut("v", modifiers: [.command, .shift])
+
                 Button(viewModel.isAmbientGlowEnabled ? "Prepnúť na klasické čierne pozadie" : "Zapnúť ambientné pozadie podľa obalu") {
                     withAnimation(.easeInOut(duration: 0.45)) {
                         viewModel.isAmbientGlowEnabled.toggle()
@@ -84,6 +94,18 @@ struct CoverFlowApp: App {
                     viewModel.previousTrack()
                 }
                 .keyboardShortcut(.leftArrow, modifiers: [.command])
+
+                Divider()
+
+                Button("Posunúť dopredu o 10 s") {
+                    viewModel.seekBy(delta: 10)
+                }
+                .keyboardShortcut(.rightArrow, modifiers: [.option])
+
+                Button("Posunúť dozadu o 10 s") {
+                    viewModel.seekBy(delta: -10)
+                }
+                .keyboardShortcut(.leftArrow, modifiers: [.option])
 
                 Divider()
 
