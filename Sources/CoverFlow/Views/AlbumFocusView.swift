@@ -29,18 +29,22 @@ struct AlbumFocusView: View {
         let isAlbumPlaying = viewModel.isPlaying && viewModel.currentPlayingAlbum?.id == album.id
 
         GeometryReader { geo in
-            let topPad: CGFloat = viewModel.isHUDHidden ? 44 : 110
-            let usableH = max(320, geo.size.height - topPad - 40)
-            let artSize = min(max(240, usableH * 0.66), min(450, geo.size.width * 0.38))
+            let topPad: CGFloat = viewModel.isHUDHidden ? 46 : 112
+            let bottomPad: CGFloat = 32
+            let usableH = max(280, geo.size.height - topPad - bottomPad)
+            // Reserve guaranteed vertical room for title, artist, Lossless badge & pull-out vinyl clearance
+            let metadataReserve: CGFloat = isVinylOut ? 156 : 108
+            let artSize = min(max(190, usableH - metadataReserve), min(430, geo.size.width * 0.36))
 
             ZStack {
-                // Subtle full-screen Apple Music fluid color atmosphere matching the playing album
+                // Subtle full-screen Apple Music fluid color atmosphere strictly bounded to window size
                 FocusVisualizerBackgroundView(
                     artworkImage: artwork,
                     palette: palette,
                     isPlaying: viewModel.isPlaying,
                     isAmbientEnabled: viewModel.isAmbientGlowEnabled
                 )
+                .frame(width: geo.size.width, height: geo.size.height)
 
                 HStack(alignment: .center, spacing: 52) {
                     // LEFT COLUMN: Large rounded Hero Artwork + pull-out vinyl + song/album info + Lossless badge
@@ -177,13 +181,16 @@ struct AlbumFocusView: View {
                             focusTracklistBody
                         }
                     }
-                    .frame(maxWidth: 560, maxHeight: max(360, usableH + 10), alignment: .topLeading)
+                    .frame(maxWidth: 560, maxHeight: max(300, usableH), alignment: .topLeading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.top, topPad)
-                .padding(.bottom, 32)
+                .padding(.bottom, bottomPad)
                 .padding(.horizontal, 52)
+                .frame(width: geo.size.width, height: geo.size.height)
             }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
         }
         .onAppear {
             viewModel.loadLyricsForActiveTrack()

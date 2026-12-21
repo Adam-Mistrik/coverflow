@@ -40,42 +40,49 @@ struct FocusVisualizerBackgroundView: View {
     @ViewState private var motion = FluidAmbientMotionState()
 
     var body: some View {
-        ZStack {
-            Color.black
+        GeometryReader { geo in
+            ZStack {
+                Color.black
 
-            if isAmbientEnabled {
-                // Soft full-bleed ultra-blurred artwork base so the exact real album tones bleed subtly across the screen
-                if let artworkImage {
-                    Image(nsImage: artworkImage)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .scaleEffect(1.35)
-                        .blur(radius: 120)
-                        .saturation(1.35)
-                        .opacity(isPlaying ? 0.34 : 0.22)
-                        .animation(.easeInOut(duration: 0.8), value: isPlaying)
-                }
-
-                // Slowly drifting full-screen liquid color clouds in the exact accent palette of the playing album
-                TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
-                    let state = motion.step(now: timeline.date, isPlaying: isPlaying)
-                    Canvas { ctx, size in
-                        drawFluidClouds(ctx: &ctx, size: size, phase: state.phase, activity: state.activity)
+                if isAmbientEnabled {
+                    // Soft full-bleed ultra-blurred artwork base strictly constrained to window bounds
+                    if let artworkImage {
+                        Image(nsImage: artworkImage)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .scaleEffect(1.35)
+                            .blur(radius: 120)
+                            .saturation(1.35)
+                            .opacity(isPlaying ? 0.34 : 0.22)
+                            .animation(.easeInOut(duration: 0.8), value: isPlaying)
+                            .clipped()
                     }
-                }
-                .blendMode(.screen)
 
-                // Deep refined obsidian veil keeping the overall atmosphere rich, moody, and super legible
-                LinearGradient(
-                    stops: [
-                        .init(color: Color.black.opacity(0.62), location: 0.0),
-                        .init(color: Color.black.opacity(0.36), location: 0.45),
-                        .init(color: Color.black.opacity(0.68), location: 1.0)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
+                    // Slowly drifting full-screen liquid color clouds in the exact accent palette of the playing album
+                    TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+                        let state = motion.step(now: timeline.date, isPlaying: isPlaying)
+                        Canvas { ctx, size in
+                            drawFluidClouds(ctx: &ctx, size: size, phase: state.phase, activity: state.activity)
+                        }
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .blendMode(.screen)
+
+                    // Deep refined obsidian veil keeping the overall atmosphere rich, moody, and super legible
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color.black.opacity(0.62), location: 0.0),
+                            .init(color: Color.black.opacity(0.36), location: 0.45),
+                            .init(color: Color.black.opacity(0.68), location: 1.0)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
             }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
         }
         .animation(.easeInOut(duration: 0.85), value: palette)
         .ignoresSafeArea()
