@@ -27,6 +27,13 @@ mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 cp "$BIN_PATH" "$MACOS_DIR/${APP_NAME}"
 chmod +x "$MACOS_DIR/${APP_NAME}"
 
+# Stamp active macOS SDK version into LC_BUILD_VERSION so macOS 26+ enables full native Liquid Glass
+SDK_VER="$(xcrun --show-sdk-version 2>/dev/null || true)"
+if [[ -n "$SDK_VER" ]] && command -v vtool >/dev/null 2>&1; then
+    echo "==> Stamping Mach-O SDK version (${SDK_VER}) for native Liquid Glass..."
+    vtool -set-build-version macos 14.0 "$SDK_VER" -replace -output "$MACOS_DIR/${APP_NAME}" "$MACOS_DIR/${APP_NAME}"
+fi
+
 # Copy custom AppIcon.icns from Resources (fallback to generator if missing)
 if [[ -f "$ROOT_DIR/Resources/AppIcon.icns" ]]; then
     cp "$ROOT_DIR/Resources/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
@@ -56,9 +63,9 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.3.1</string>
+    <string>1.3.2</string>
     <key>CFBundleVersion</key>
-    <string>5</string>
+    <string>6</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSHighResolutionCapable</key>

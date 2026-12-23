@@ -48,18 +48,10 @@ struct ContentView: View {
                         Button {
                             viewModel.closeAlbumFocus()
                         } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "chevron.left")
-                                    .font(.system(size: 10.5, weight: .bold))
-                                Text("CoverFlow")
-                                    .font(.system(size: 12, weight: .semibold))
-                            }
-                            .foregroundStyle(.white.opacity(0.88))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .appleLiquidGlass(in: Capsule(), clear: false, interactive: true)
+                            Label("CoverFlow", systemImage: "chevron.left")
+                                .font(.system(size: 12, weight: .semibold))
                         }
-                        .buttonStyle(.plain)
+                        .appleGlassButton(compact: true)
                         .help("Späť do Cover Flow (Esc)")
                     }
                     Spacer()

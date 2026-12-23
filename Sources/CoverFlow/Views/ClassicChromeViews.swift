@@ -87,81 +87,9 @@ struct MinimalWhiteIconButton: View {
     }
 }
 
-/// Apple Liquid Glass standard rounded capsule scrubber with a pure transparent refractive Liquid Glass ball:
-/// Uses zero opaque white fill on the knob so Apple's native `.glassEffect(.clear.interactive(), in: Circle())`
-/// optically refracts the luminous progress line and album colors straight through the glass sphere!
-struct MinimalWhiteScrubber: View {
-    var value: Double
-    var range: ClosedRange<Double>
-    var restingHeight: CGFloat = 5
-    var activeHeight: CGFloat = 7
-    var knobSize: CGFloat = 15
-    var disabled: Bool = false
-    var onDragChanged: (Double) -> Void
-    var onDragEnded: (Double) -> Void
-
-    @ViewState private var isHovering = false
-    @ViewState private var isDragging = false
-
-    var body: some View {
-        GeometryReader { geo in
-            let width = max(32, geo.size.width)
-            let span = max(0.0001, range.upperBound - range.lowerBound)
-            let normalized = max(0, min(1, (value - range.lowerBound) / span))
-            let expanded = (isHovering || isDragging) && !disabled
-            let barHeight = expanded ? activeHeight : restingHeight
-            let activeKnob = isDragging ? knobSize + 6 : (isHovering ? knobSize + 2 : knobSize)
-            let usable = max(1, width - knobSize)
-            let centerX = knobSize / 2 + normalized * usable
-
-            ZStack(alignment: .leading) {
-                // Clean translucent track so the refractive Liquid Glass ball gleams clearly over it
-                Capsule()
-                    .fill(Color.white.opacity(expanded ? 0.24 : 0.16))
-                    .frame(height: barHeight)
-
-                // Crisp pure-white luminous progress fill
-                Capsule()
-                    .fill(Color.white.opacity(expanded ? 0.98 : 0.92))
-                    .frame(width: disabled ? 0 : max(barHeight, centerX), height: barHeight)
-
-                // Pure transparent native Apple Liquid Glass optical ball (zero opaque fill!)
-                if !disabled {
-                    Color.clear
-                        .frame(width: activeKnob, height: activeKnob)
-                        .appleLiquidGlass(in: Circle(), clear: true, interactive: true)
-                        .shadow(color: .black.opacity(0.35), radius: isDragging ? 8 : 4, y: 2)
-                        .offset(x: max(0, min(width - activeKnob, centerX - activeKnob / 2)))
-                }
-            }
-            .frame(height: 26)
-            .contentShape(Rectangle())
-            .animation(.spring(response: 0.24, dampingFraction: 0.78), value: expanded)
-            .animation(.spring(response: 0.20, dampingFraction: 0.76), value: isDragging)
-            .onHover { hovering in
-                isHovering = hovering
-            }
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { drag in
-                        guard !disabled else { return }
-                        isDragging = true
-                        let ratio = max(0, min(1, (drag.location.x - knobSize / 2) / usable))
-                        onDragChanged(range.lowerBound + ratio * span)
-                    }
-                    .onEnded { drag in
-                        guard !disabled else { return }
-                        let ratio = max(0, min(1, (drag.location.x - knobSize / 2) / usable))
-                        isDragging = false
-                        onDragEnded(range.lowerBound + ratio * span)
-                    }
-            )
-        }
-        .frame(height: 26)
-    }
-}
-
-/// Isolated playback timeline scrubber observing ONLY `PlaybackProgress`.
+/// Isolated playback timeline scrubber using Apple's NATIVE macOS 26/27 Liquid Glass `Slider`:
+/// Gives the real system interactive Liquid Glass droplet that morphs, refracts, stretches on drag,
+/// and responds natively to press & cursor motion!
 struct PlaybackTimelineScrubberView: View {
     let progress: PlaybackProgress
     let hasTrack: Bool
@@ -175,29 +103,34 @@ struct PlaybackTimelineScrubberView: View {
         let shownTime = isScrubbing ? scrubPreviewTime : min(progress.currentTime, totalDur)
         let remaining = max(0, totalDur - shownTime)
 
-        HStack(spacing: 11) {
+        HStack(spacing: 10) {
             Text(TimeFormatter.format(shownTime))
                 .font(.system(size: 11, weight: .semibold).monospacedDigit())
                 .foregroundStyle(Color.white.opacity(hasTrack ? 0.94 : 0.34))
                 .frame(width: 38, alignment: .trailing)
 
-            MinimalWhiteScrubber(
-                value: shownTime,
-                range: 0...totalDur,
-                restingHeight: 4.5,
-                activeHeight: 6.5,
-                knobSize: 15,
-                disabled: !hasTrack,
-                onDragChanged: { newVal in
-                    isScrubbing = true
-                    scrubPreviewTime = newVal
-                },
-                onDragEnded: { finalVal in
-                    scrubPreviewTime = finalVal
-                    isScrubbing = false
-                    onSeek(finalVal)
+            Slider(
+                value: Binding(
+                    get: { shownTime },
+                    set: { newVal in
+                        scrubPreviewTime = newVal
+                        if !isScrubbing {
+                            onSeek(newVal)
+                        }
+                    }
+                ),
+                in: 0...totalDur,
+                onEditingChanged: { editing in
+                    isScrubbing = editing
+                    if !editing {
+                        onSeek(scrubPreviewTime)
+                    }
                 }
             )
+            .tint(.white)
+            .controlSize(.regular)
+            .disabled(!hasTrack)
+            .opacity(hasTrack ? 1.0 : 0.40)
 
             Text("-\(TimeFormatter.format(remaining))")
                 .font(.system(size: 11, weight: .semibold).monospacedDigit())
@@ -237,18 +170,10 @@ struct UnifiedTopHUDView: View {
                         Button {
                             viewModel.closeAlbumFocus()
                         } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: "chevron.left")
-                                    .font(.system(size: 12, weight: .bold))
-                                Text("CoverFlow")
-                                    .font(.system(size: 12.5, weight: .semibold))
-                            }
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .appleLiquidGlass(in: Capsule(), clear: false, interactive: true)
+                            Label("CoverFlow", systemImage: "chevron.left")
+                                .font(.system(size: 12.5, weight: .semibold))
                         }
-                        .buttonStyle(.plain)
+                        .appleGlassButton(compact: true)
                         .help("Späť do Cover Flow (Esc)")
                     } else {
                         Menu {
@@ -321,16 +246,10 @@ struct UnifiedTopHUDView: View {
                         .buttonStyle(.plain)
                         .help("Stlmiť / Zapnúť zvuk (M)")
 
-                        MinimalWhiteScrubber(
-                            value: viewModel.volume,
-                            range: 0...1,
-                            restingHeight: 4,
-                            activeHeight: 5.5,
-                            knobSize: 13,
-                            onDragChanged: { val in viewModel.volume = val },
-                            onDragEnded: { val in viewModel.volume = val }
-                        )
-                        .frame(width: 66)
+                        Slider(value: $viewModel.volume, in: 0...1)
+                            .tint(.white)
+                            .controlSize(.small)
+                            .frame(width: 78)
                     }
                 }
 
@@ -546,28 +465,16 @@ struct UnifiedTopHUDView: View {
     }
 }
 
-/// Rounded minimalist reveal pill when the top HUD is hidden.
+/// Rounded minimalist reveal pill using native Apple Liquid Glass button.
 struct HiddenHUDRevealPill: View {
     let onShow: () -> Void
-    @ViewState private var isHovering = false
 
     var body: some View {
         Button(action: onShow) {
-            HStack(spacing: 5) {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 11, weight: .bold))
-                Text("Zobraziť")
-                    .font(.system(size: 12, weight: .semibold))
-            }
-            .foregroundStyle(.white.opacity(isHovering ? 1.0 : 0.84))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .appleLiquidGlass(in: Capsule(), clear: false, interactive: true)
+            Label("Zobraziť", systemImage: "chevron.down")
+                .font(.system(size: 12, weight: .semibold))
         }
-        .buttonStyle(.plain)
-        .onHover { hovering in
-            isHovering = hovering
-        }
+        .appleGlassButton(compact: true)
         .help("Zobraziť ovládanie (H)")
     }
 }
@@ -707,48 +614,31 @@ struct NowPlayingPopoverView: View {
     }
 }
 
-/// Sleek rounded capsule pure-white Cover Flow scrollbar along the bottom edge.
+/// Native Apple Liquid Glass Cover Flow scrubber along the bottom edge.
 struct ClassicCoverFlowScrollbar: View {
     @Bindable var viewModel: CoverFlowViewModel
-    @ViewState private var isDragging = false
 
     var body: some View {
         let count = viewModel.activeAlbums.count
         if count > 1 {
-            GeometryReader { geo in
-                let trackWidth = max(120, geo.size.width)
-                let thumbWidth = max(44, min(124, trackWidth / CGFloat(max(2, count / 2))))
-                let available = max(1, trackWidth - thumbWidth)
-                let progress = CGFloat(viewModel.scrollPosition) / CGFloat(count - 1)
-                let clampedProgress = max(0, min(1, progress))
-                let thumbX = clampedProgress * available
-
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Color.white.opacity(0.14))
-                        .frame(height: 6)
-
-                    Color.clear
-                        .frame(width: thumbWidth, height: isDragging ? 11 : 8)
-                        .appleLiquidGlass(in: Capsule(), clear: true, interactive: true)
-                        .offset(x: thumbX)
+            let maxIndex = Double(count - 1)
+            Slider(
+                value: Binding(
+                    get: { Double(viewModel.scrollPosition) },
+                    set: { newVal in
+                        viewModel.scrub(to: newVal / maxIndex)
+                    }
+                ),
+                in: 0...maxIndex,
+                onEditingChanged: { editing in
+                    if !editing {
+                        viewModel.snapToNearestAlbum()
+                    }
                 }
-                .frame(height: 16)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            isDragging = true
-                            let normalized = (value.location.x - thumbWidth / 2) / available
-                            viewModel.scrub(to: Double(normalized))
-                        }
-                        .onEnded { _ in
-                            isDragging = false
-                            viewModel.snapToNearestAlbum()
-                        }
-                )
-            }
-            .frame(maxWidth: 400, maxHeight: 16)
+            )
+            .tint(.white)
+            .controlSize(.regular)
+            .frame(maxWidth: 400)
             .padding(.horizontal, 24)
         }
     }

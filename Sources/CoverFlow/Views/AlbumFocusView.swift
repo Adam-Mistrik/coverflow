@@ -141,30 +141,16 @@ struct AlbumFocusView: View {
 
                             AppleLiquidGlassContainer(spacing: 8) {
                                 HStack(spacing: 8) {
-                                    // Unified Liquid Glass segmented pill aligned cleanly to the right
-                                    HStack(spacing: 2) {
+                                    // Native macOS Liquid Glass segmented picker (interactive sliding glass pill!)
+                                    Picker("", selection: $selectedTab) {
                                         ForEach(RightTab.allCases, id: \.self) { tab in
-                                            let active = (selectedTab == tab)
-                                            Button {
-                                                withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
-                                                    selectedTab = tab
-                                                }
-                                            } label: {
-                                                Text(tab.rawValue)
-                                                    .font(.system(size: 12.5, weight: active ? .semibold : .medium))
-                                                    .foregroundStyle(.white.opacity(active ? 1.0 : 0.62))
-                                                    .padding(.horizontal, 14)
-                                                    .padding(.vertical, 6.5)
-                                                    .background(
-                                                        Capsule()
-                                                            .fill(Color.white.opacity(active ? 0.18 : 0.0))
-                                                    )
-                                            }
-                                            .buttonStyle(.plain)
+                                            Text(tab.rawValue).tag(tab)
                                         }
                                     }
-                                    .padding(3)
-                                    .appleLiquidGlass(in: Capsule(), clear: false, interactive: true)
+                                    .pickerStyle(.segmented)
+                                    .labelsHidden()
+                                    .controlSize(.regular)
+                                    .frame(width: 210)
 
                                     if selectedTab == .lyrics {
                                         Button {
@@ -172,11 +158,8 @@ struct AlbumFocusView: View {
                                         } label: {
                                             Image(systemName: "arrow.clockwise")
                                                 .font(.system(size: 12.5, weight: .semibold))
-                                                .foregroundStyle(.white.opacity(0.88))
-                                                .frame(width: 32, height: 32)
                                         }
-                                        .buttonStyle(.plain)
-                                        .appleLiquidGlass(in: Circle(), clear: false, interactive: true)
+                                        .appleGlassButton(compact: true)
                                         .help("Znova načítať text piesne")
                                     }
                                 }

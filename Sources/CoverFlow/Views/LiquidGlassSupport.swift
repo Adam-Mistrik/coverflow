@@ -70,6 +70,34 @@ struct AppleLiquidGlassModifier<S: Shape>: ViewModifier {
     }
 }
 
+/// Applies native Apple `.buttonStyle(.glass)` / `.buttonStyle(.glassProminent)` on macOS 26+
+/// so buttons get real Apple Liquid Glass press bounce and cursor-reactive light refraction.
+struct AppleGlassButtonModifier: ViewModifier {
+    var prominent: Bool = false
+    var compact: Bool = false
+
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            if prominent {
+                content
+                    .buttonStyle(.glassProminent)
+                    .tint(.white)
+                    .controlSize(compact ? .small : .regular)
+            } else {
+                content
+                    .buttonStyle(.glass)
+                    .controlSize(compact ? .small : .regular)
+            }
+        } else {
+            content.buttonStyle(ClassicGlossyButtonStyle(accent: prominent, compact: compact))
+        }
+        #else
+        content.buttonStyle(ClassicGlossyButtonStyle(accent: prominent, compact: compact))
+        #endif
+    }
+}
+
 /// Container that groups sibling Liquid Glass controls so they merge and refract together natively on macOS 26/27.
 struct AppleLiquidGlassContainer<Content: View>: View {
     var spacing: CGFloat = 8
@@ -98,5 +126,9 @@ extension View {
         tint: Color? = nil
     ) -> some View {
         modifier(AppleLiquidGlassModifier(shape: shape, clear: clear, interactive: interactive, tint: tint))
+    }
+
+    func appleGlassButton(prominent: Bool = false, compact: Bool = false) -> some View {
+        modifier(AppleGlassButtonModifier(prominent: prominent, compact: compact))
     }
 }
