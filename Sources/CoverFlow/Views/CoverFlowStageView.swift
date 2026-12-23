@@ -16,12 +16,22 @@ struct CoverFlowStageView: View {
             let usableHeight = max(280, stageHeight - hudAllowance)
             let coverSize = min(max(210, usableHeight * 0.54), min(410, stageWidth * 0.36))
             let albums = viewModel.activeAlbums
+            let centered = viewModel.centeredAlbum
             let palette = viewModel.activeAmbientPalette
+            let centeredArt = centered.flatMap { viewModel.artworkImage(for: $0) }
             let isVinylVisible = (viewModel.vinylAlbumID != nil)
             let isAnyFlipped = (viewModel.flippedAlbumID != nil)
 
             ZStack {
-                stageBackdrop(palette: palette, coverSize: coverSize, stageHeight: stageHeight)
+                // Full-screen living ambient background synced to the centered album's real artwork & colors
+                FocusVisualizerBackgroundView(
+                    artworkImage: centeredArt,
+                    palette: palette,
+                    isPlaying: viewModel.isPlaying,
+                    isAmbientEnabled: viewModel.isAmbientGlowEnabled,
+                    bottomDarkness: 0.88
+                )
+                .frame(width: stageWidth, height: stageHeight)
 
                 if albums.isEmpty {
                     emptyStateView
@@ -148,59 +158,6 @@ struct CoverFlowStageView: View {
                 }
             }
         }
-    }
-
-    private func stageBackdrop(palette: AmbientPalette, coverSize: CGFloat, stageHeight: CGFloat) -> some View {
-        ZStack {
-            Color.black
-
-            if viewModel.isAmbientGlowEnabled {
-                RadialGradient(
-                    colors: [
-                        palette.primaryColor.opacity(0.36),
-                        palette.secondaryColor.opacity(0.14),
-                        Color.black
-                    ],
-                    center: UnitPoint(x: 0.5, y: 0.50),
-                    startRadius: 24,
-                    endRadius: max(340, coverSize * 1.45)
-                )
-            } else {
-                RadialGradient(
-                    colors: [
-                        Color.white.opacity(0.045),
-                        Color.black
-                    ],
-                    center: UnitPoint(x: 0.5, y: 0.48),
-                    startRadius: 16,
-                    endRadius: max(220, coverSize * 1.20)
-                )
-            }
-
-            VStack(spacing: 0) {
-                LinearGradient(
-                    colors: [Color.black.opacity(0.84), Color.clear],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: stageHeight * 0.24)
-
-                Spacer()
-
-                LinearGradient(
-                    colors: [
-                        Color.clear,
-                        Color.black.opacity(0.75),
-                        Color.black
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: stageHeight * 0.36)
-            }
-        }
-        .animation(.easeInOut(duration: 0.55), value: palette)
-        .ignoresSafeArea()
     }
 
     private func albumMetadataCaption(album: Album) -> some View {

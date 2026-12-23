@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Clean rounded borderless high-contrast button style for empty states, popovers, and toasts.
+/// Clean rounded Apple Liquid Glass button style for empty states, popovers, and toasts.
 struct ClassicGlossyButtonStyle: ButtonStyle {
     var accent: Bool = false
     var compact: Bool = false
@@ -12,16 +12,27 @@ struct ClassicGlossyButtonStyle: ButtonStyle {
             .foregroundStyle(accent ? Color.black : Color.white.opacity(configuration.isPressed ? 0.72 : 1.0))
             .padding(.horizontal, compact ? 14 : 18)
             .padding(.vertical, compact ? 6.5 : 8.5)
-            .background(
-                Capsule()
-                    .fill(
-                        accent
-                            ? Color.white.opacity(configuration.isPressed ? 0.82 : 0.98)
-                            : Color.white.opacity(configuration.isPressed ? 0.20 : 0.12)
-                    )
-            )
+            .background {
+                if accent {
+                    Capsule().fill(Color.white.opacity(configuration.isPressed ? 0.82 : 0.96))
+                }
+            }
+            .modifier(ConditionalGlassCapsuleModifier(enabled: !accent, interactive: true))
             .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+private struct ConditionalGlassCapsuleModifier: ViewModifier {
+    let enabled: Bool
+    let interactive: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.appleLiquidGlass(in: Capsule(), clear: false, interactive: interactive)
+        } else {
+            content
+        }
     }
 }
 
@@ -76,14 +87,14 @@ struct MinimalWhiteIconButton: View {
     }
 }
 
-/// Sleek rounded capsule pure-white scrubber bar with a circular white ball thumb (`Circle()`):
-/// Tactile round white ball always visible and smoothly enlarges with a soft glow on hover/drag.
+/// Apple Liquid Glass standard rounded capsule scrubber with refractive Liquid Glass circular ball thumb:
+/// Uses native macOS `.glassEffect` on the track & optical lens ball (graceful blur fallback on macOS 14–15).
 struct MinimalWhiteScrubber: View {
     var value: Double
     var range: ClosedRange<Double>
-    var restingHeight: CGFloat = 4
-    var activeHeight: CGFloat = 6
-    var knobSize: CGFloat = 11
+    var restingHeight: CGFloat = 5
+    var activeHeight: CGFloat = 7
+    var knobSize: CGFloat = 13
     var disabled: Bool = false
     var onDragChanged: (Double) -> Void
     var onDragEnded: (Double) -> Void
@@ -98,34 +109,36 @@ struct MinimalWhiteScrubber: View {
             let normalized = max(0, min(1, (value - range.lowerBound) / span))
             let expanded = (isHovering || isDragging) && !disabled
             let barHeight = expanded ? activeHeight : restingHeight
-            let activeKnob = isDragging ? knobSize + 4 : (isHovering ? knobSize + 2 : knobSize)
+            let activeKnob = isDragging ? knobSize + 5 : (isHovering ? knobSize + 2 : knobSize)
             let usable = max(1, width - knobSize)
             let centerX = knobSize / 2 + normalized * usable
 
             ZStack(alignment: .leading) {
-                // Rounded translucent track
+                // Native Liquid Glass translucent track channel
                 Capsule()
-                    .fill(Color.white.opacity(expanded ? 0.24 : 0.16))
+                    .fill(Color.white.opacity(expanded ? 0.18 : 0.12))
                     .frame(height: barHeight)
+                    .appleLiquidGlass(in: Capsule(), clear: true, interactive: false)
 
-                // Pure white rounded progress fill
+                // Pure white luminous progress fill
                 Capsule()
-                    .fill(Color.white)
+                    .fill(Color.white.opacity(expanded ? 0.98 : 0.90))
                     .frame(width: disabled ? 0 : max(barHeight, centerX), height: barHeight)
 
-                // Tactile circular pure-white ball thumb
+                // Authentic Apple Liquid Glass circular ball thumb (refractive clear droplet when dragging!)
                 if !disabled {
                     Circle()
-                        .fill(Color.white)
-                        .shadow(color: .white.opacity(isDragging ? 0.55 : 0.25), radius: isDragging ? 7 : 3)
+                        .fill(Color.white.opacity(isDragging ? 0.28 : 0.88))
                         .frame(width: activeKnob, height: activeKnob)
+                        .appleLiquidGlass(in: Circle(), clear: true, interactive: true)
+                        .shadow(color: .black.opacity(0.32), radius: isDragging ? 8 : 4, y: 2)
                         .offset(x: max(0, min(width - activeKnob, centerX - activeKnob / 2)))
                 }
             }
-            .frame(height: 22)
+            .frame(height: 24)
             .contentShape(Rectangle())
-            .animation(.spring(response: 0.22, dampingFraction: 0.78), value: expanded)
-            .animation(.easeOut(duration: 0.10), value: isDragging)
+            .animation(.spring(response: 0.24, dampingFraction: 0.78), value: expanded)
+            .animation(.spring(response: 0.20, dampingFraction: 0.76), value: isDragging)
             .onHover { hovering in
                 isHovering = hovering
             }
@@ -145,7 +158,7 @@ struct MinimalWhiteScrubber: View {
                     }
             )
         }
-        .frame(height: 22)
+        .frame(height: 24)
     }
 }
 
@@ -232,9 +245,9 @@ struct UnifiedTopHUDView: View {
                                     .font(.system(size: 12.5, weight: .semibold))
                             }
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 5.5)
-                            .background(Capsule().fill(Color.white.opacity(0.12)))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .appleLiquidGlass(in: Capsule(), clear: false, interactive: true)
                         }
                         .buttonStyle(.plain)
                         .help("Späť do Cover Flow (Esc)")
@@ -421,10 +434,7 @@ struct UnifiedTopHUDView: View {
                         }
                         .padding(.horizontal, showSearchField ? 10 : 0)
                         .padding(.vertical, 3)
-                        .background(
-                            Capsule()
-                                .fill(Color.white.opacity(showSearchField ? 0.12 : 0.0))
-                        )
+                        .modifier(ConditionalGlassCapsuleModifier(enabled: showSearchField, interactive: true))
                         .animation(.spring(response: 0.28, dampingFraction: 0.84), value: showSearchField)
                     }
                 }
@@ -550,13 +560,10 @@ struct HiddenHUDRevealPill: View {
                 Text("Zobraziť")
                     .font(.system(size: 12, weight: .semibold))
             }
-            .foregroundStyle(.white.opacity(isHovering ? 1.0 : 0.74))
+            .foregroundStyle(.white.opacity(isHovering ? 1.0 : 0.84))
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(
-                Capsule()
-                    .fill(Color.white.opacity(isHovering ? 0.14 : 0.07))
-            )
+            .appleLiquidGlass(in: Capsule(), clear: false, interactive: true)
         }
         .buttonStyle(.plain)
         .onHover { hovering in
@@ -719,12 +726,14 @@ struct ClassicCoverFlowScrollbar: View {
 
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color.white.opacity(0.14))
-                        .frame(height: 5)
+                        .fill(Color.white.opacity(0.12))
+                        .frame(height: 6)
+                        .appleLiquidGlass(in: Capsule(), clear: true, interactive: false)
 
                     Capsule()
-                        .fill(Color.white.opacity(isDragging ? 1.0 : 0.78))
-                        .frame(width: thumbWidth, height: isDragging ? 6 : 5)
+                        .fill(Color.white.opacity(isDragging ? 0.45 : 0.78))
+                        .frame(width: thumbWidth, height: isDragging ? 9 : 6.5)
+                        .appleLiquidGlass(in: Capsule(), clear: true, interactive: true)
                         .offset(x: thumbX)
                 }
                 .frame(height: 16)

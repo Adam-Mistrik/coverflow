@@ -307,9 +307,7 @@ public final class CoverFlowViewModel {
             return cached
         }
         if let img = artworkImage(for: album) {
-            let palette = ArtworkColorExtractor.extractPalette(from: img)
-            ambientPalettes[album.id] = palette
-            return palette
+            return ArtworkColorExtractor.extractPalette(from: img)
         }
         return .classicDark
     }
@@ -319,8 +317,6 @@ public final class CoverFlowViewModel {
             return cached
         }
         if let data = album.artworkData, let img = NSImage(data: data) {
-            artworkImages[album.id] = img
-            ambientPalettes[album.id] = ArtworkColorExtractor.extractPalette(from: img)
             return img
         }
         return nil

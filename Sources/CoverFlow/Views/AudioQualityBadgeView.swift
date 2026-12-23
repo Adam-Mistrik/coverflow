@@ -68,12 +68,9 @@ struct AudioQualityBadgeView: View {
                         .lineLimit(1)
                 }
             }
-            .padding(.horizontal, compact ? 7 : 10)
-            .padding(.vertical, compact ? 3 : 5)
-            .background(
-                Capsule()
-                    .fill(Color.white.opacity(isHovering ? 0.16 : 0.10))
-            )
+            .padding(.horizontal, compact ? 8 : 11)
+            .padding(.vertical, compact ? 3 : 5.5)
+            .appleLiquidGlass(in: Capsule(), clear: false, interactive: true)
         }
         .buttonStyle(.plain)
         .onHover { hovering in

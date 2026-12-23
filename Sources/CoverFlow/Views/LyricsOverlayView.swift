@@ -6,7 +6,6 @@ struct LyricsOverlayView: View {
     let progress: PlaybackProgress
 
     var body: some View {
-        let palette = viewModel.activeAmbientPalette
         let track = viewModel.lyricsTargetTrack
 
         VStack(spacing: 0) {
@@ -117,19 +116,8 @@ struct LyricsOverlayView: View {
             }
         }
         .frame(width: 345)
-        .background(
-            ZStack {
-                Color.black.opacity(0.95)
-                RadialGradient(
-                    colors: [palette.primaryColor.opacity(0.12), Color.black],
-                    center: .topLeading,
-                    startRadius: 10,
-                    endRadius: 320
-                )
-            }
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .shadow(color: .black.opacity(0.90), radius: 28, x: -6, y: 12)
+        .appleLiquidGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous), clear: false, interactive: false)
+        .shadow(color: .black.opacity(0.75), radius: 28, x: -6, y: 12)
     }
 }
 

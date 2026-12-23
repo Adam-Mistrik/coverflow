@@ -54,10 +54,10 @@ struct ContentView: View {
                                 Text("CoverFlow")
                                     .font(.system(size: 12, weight: .semibold))
                             }
-                            .foregroundStyle(.white.opacity(0.76))
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 5.5)
-                            .background(Capsule().fill(Color.white.opacity(0.10)))
+                            .foregroundStyle(.white.opacity(0.88))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .appleLiquidGlass(in: Capsule(), clear: false, interactive: true)
                         }
                         .buttonStyle(.plain)
                         .help("Späť do Cover Flow (Esc)")
