@@ -109,6 +109,7 @@ public final class CoverFlowViewModel {
 
     // Caches for silky 120fps scrolling
     public private(set) var artworkImages: [String: NSImage] = [:]
+    public private(set) var ambientThumbnails: [String: NSImage] = [:]
     public private(set) var ambientPalettes: [String: AmbientPalette] = [:]
 
     private let scanner = LocalLibraryScanner()
@@ -145,6 +146,7 @@ public final class CoverFlowViewModel {
     private func cacheArtworkAndPalette(for album: Album) {
         if let data = album.artworkData, let img = NSImage(data: data) {
             artworkImages[album.id] = img
+            ambientThumbnails[album.id] = ArtworkColorExtractor.makeAmbientThumbnail(from: img)
             ambientPalettes[album.id] = ArtworkColorExtractor.extractPalette(from: img)
         }
     }
@@ -310,6 +312,16 @@ public final class CoverFlowViewModel {
             return ArtworkColorExtractor.extractPalette(from: img)
         }
         return .classicDark
+    }
+
+    public func ambientThumbnail(for album: Album) -> NSImage? {
+        if let cached = ambientThumbnails[album.id] {
+            return cached
+        }
+        if let img = artworkImages[album.id] {
+            return ArtworkColorExtractor.makeAmbientThumbnail(from: img)
+        }
+        return nil
     }
 
     public func artworkImage(for album: Album) -> NSImage? {
@@ -775,6 +787,7 @@ public final class CoverFlowViewModel {
                 if let data = await self.appleMusicBridge.fetchArtwork(forTrackPersistentID: pid),
                    let img = NSImage(data: data) {
                     self.artworkImages[album.id] = img
+                    self.ambientThumbnails[album.id] = ArtworkColorExtractor.makeAmbientThumbnail(from: img)
                     self.ambientPalettes[album.id] = ArtworkColorExtractor.extractPalette(from: img)
                 }
                 self.artworkFetchInFlight.remove(album.id)

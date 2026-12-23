@@ -24,6 +24,7 @@ struct AlbumFocusView: View {
         let visualAlbum = (viewModel.currentPlayingAlbum?.id == album.id ? viewModel.currentPlayingAlbum : nil) ?? album
         let palette = viewModel.ambientPalette(for: visualAlbum)
         let artwork = viewModel.artworkImage(for: visualAlbum)
+        let ambientThumb = viewModel.ambientThumbnail(for: visualAlbum) ?? artwork
         let activeTrack = (viewModel.currentPlayingAlbum?.id == album.id ? viewModel.currentTrack : nil) ?? album.tracks.first
         let isAlbumPlaying = viewModel.isPlaying && viewModel.currentPlayingAlbum?.id == album.id
 
@@ -38,7 +39,7 @@ struct AlbumFocusView: View {
 
             ZStack {
                 FocusVisualizerBackgroundView(
-                    artworkImage: artwork,
+                    artworkImage: ambientThumb,
                     palette: palette,
                     isPlaying: viewModel.isPlaying,
                     isAmbientEnabled: viewModel.isAmbientGlowEnabled,

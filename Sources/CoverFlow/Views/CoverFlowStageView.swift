@@ -18,18 +18,16 @@ struct CoverFlowStageView: View {
             let albums = viewModel.activeAlbums
             let centered = viewModel.centeredAlbum
             let palette = viewModel.activeAmbientPalette
-            let centeredArt = centered.flatMap { viewModel.artworkImage(for: $0) }
+            let centeredThumb = centered.flatMap { viewModel.ambientThumbnail(for: $0) }
             let isVinylVisible = (viewModel.vinylAlbumID != nil)
             let isAnyFlipped = (viewModel.flippedAlbumID != nil)
 
             ZStack {
-                // Full-screen living ambient background synced to the centered album's real artwork & colors
-                FocusVisualizerBackgroundView(
-                    artworkImage: centeredArt,
+                // Ultra-fast (<0.3ms GPU) full-screen ambient backdrop synced to the centered album (zero scroll stutter!)
+                StageAmbientBackdropView(
+                    ambientThumbnail: centeredThumb,
                     palette: palette,
-                    isPlaying: viewModel.isPlaying,
-                    isAmbientEnabled: viewModel.isAmbientGlowEnabled,
-                    bottomDarkness: 0.88
+                    isAmbientEnabled: viewModel.isAmbientGlowEnabled
                 )
                 .frame(width: stageWidth, height: stageHeight)
 

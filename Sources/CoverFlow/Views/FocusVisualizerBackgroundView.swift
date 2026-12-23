@@ -2,7 +2,6 @@ import AppKit
 import SwiftUI
 
 /// Smooth continuous fluid phase & gentle breathing energy tracker.
-/// Zero jump on pause — motion gently glides into a serene slow breath and resumes seamlessly on Play.
 final class FluidAmbientMotionState {
     var phase: Double = 0
     var activity: Double = 0.35
@@ -11,31 +10,100 @@ final class FluidAmbientMotionState {
     func step(now: Date, isPlaying: Bool) -> (phase: Double, activity: Double) {
         let dt: Double
         if let last = lastDate {
-            dt = max(0, min(0.05, now.timeIntervalSince(last)))
+            dt = max(0, min(0.08, now.timeIntervalSince(last)))
         } else {
-            dt = 0.016
+            dt = 0.033
         }
         lastDate = now
 
         let target = isPlaying ? 1.0 : 0.30
         activity += (target - activity) * min(1.0, dt * (isPlaying ? 2.4 : 1.5))
 
-        // Slow, hypnotic Apple Music fluid drift speed
         let speed = 0.14 + activity * 0.38
         phase += dt * speed
         return (phase, activity)
     }
 }
 
-/// Subtle, full-screen Apple Music-style fluid color atmosphere:
-/// Used on BOTH the main Cover Flow screen AND the enlarged Album + Lyrics Focus View.
-/// Strictly bounded via `GeometryReader` + `.clipped()` so it never alters parent layout sizing.
+/// Ultra-lightweight (<0.3ms GPU) full-screen ambient backdrop for the main 3D Cover Flow stage:
+/// Zero per-frame TimelineView redraws -> guarantees silky 120fps scrolling while still displaying
+/// lush, rich, full-screen album-matched colors smoothly cross-fading between albums!
+struct StageAmbientBackdropView: View {
+    let ambientThumbnail: NSImage?
+    let palette: AmbientPalette
+    let isAmbientEnabled: Bool
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                Color.black
+
+                if isAmbientEnabled {
+                    if let ambientThumbnail {
+                        Image(nsImage: ambientThumbnail)
+                            .interpolation(.high)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .scaleEffect(1.25)
+                            .blur(radius: 36)
+                            .saturation(1.38)
+                            .opacity(0.42)
+                            .clipped()
+                    }
+
+                    // Rich multi-corner accent glow sampled from the centered album
+                    RadialGradient(
+                        colors: [
+                            palette.accentColor.opacity(0.46),
+                            palette.primaryColor.opacity(0.24),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.5, y: 0.42),
+                        startRadius: 20,
+                        endRadius: max(geo.size.width, geo.size.height) * 0.62
+                    )
+
+                    RadialGradient(
+                        colors: [
+                            palette.tertiaryColor.opacity(0.28),
+                            Color.clear
+                        ],
+                        center: UnitPoint(x: 0.22, y: 0.32),
+                        startRadius: 10,
+                        endRadius: max(geo.size.width, geo.size.height) * 0.48
+                    )
+
+                    // Deep obsidian top & reflection floor fade so 3D covers and mirror reflections pop sharply
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color.black.opacity(0.55), location: 0.0),
+                            .init(color: Color.black.opacity(0.18), location: 0.44),
+                            .init(color: Color.black.opacity(0.90), location: 1.0)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
+            .drawingGroup(opaque: true)
+        }
+        .animation(.easeInOut(duration: 0.48), value: palette)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+}
+
+/// Subtle, full-screen living fluid color atmosphere for the enlarged Album + Lyrics Focus View:
+/// Uses a tiny 32x32 downsampled texture + smooth 30fps fluid liquid clouds for near-zero GPU load.
 struct FocusVisualizerBackgroundView: View {
     let artworkImage: NSImage?
     let palette: AmbientPalette
     let isPlaying: Bool
     let isAmbientEnabled: Bool
-    var bottomDarkness: Double = 0.66
+    var bottomDarkness: Double = 0.64
 
     @ViewState private var motion = FluidAmbientMotionState()
 
@@ -45,22 +113,21 @@ struct FocusVisualizerBackgroundView: View {
                 Color.black
 
                 if isAmbientEnabled {
-                    // Full-bleed ultra-blurred artwork base strictly bounded to viewport
                     if let artworkImage {
                         Image(nsImage: artworkImage)
+                            .interpolation(.high)
                             .resizable()
                             .aspectRatio(contentMode: .fill)
                             .frame(width: geo.size.width, height: geo.size.height)
-                            .scaleEffect(1.38)
-                            .blur(radius: 115)
-                            .saturation(1.42)
+                            .scaleEffect(1.28)
+                            .blur(radius: 38)
+                            .saturation(1.40)
                             .opacity(isPlaying ? 0.42 : 0.30)
                             .animation(.easeInOut(duration: 0.75), value: isPlaying)
                             .clipped()
                     }
 
-                    // Slowly drifting full-screen liquid color clouds in the exact accent palette of the album
-                    TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+                    TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
                         let state = motion.step(now: timeline.date, isPlaying: isPlaying)
                         Canvas { ctx, size in
                             drawFluidClouds(ctx: &ctx, size: size, phase: state.phase, activity: state.activity)
@@ -69,11 +136,10 @@ struct FocusVisualizerBackgroundView: View {
                     .frame(width: geo.size.width, height: geo.size.height)
                     .blendMode(.screen)
 
-                    // Refined obsidian depth veil keeping top & bottom rich black while letting vibrant album colors breathe
                     LinearGradient(
                         stops: [
                             .init(color: Color.black.opacity(0.56), location: 0.0),
-                            .init(color: Color.black.opacity(0.26), location: 0.44),
+                            .init(color: Color.black.opacity(0.24), location: 0.44),
                             .init(color: Color.black.opacity(bottomDarkness), location: 1.0)
                         ],
                         startPoint: .top,

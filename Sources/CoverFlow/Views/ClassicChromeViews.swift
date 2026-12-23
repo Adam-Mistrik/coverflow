@@ -87,14 +87,15 @@ struct MinimalWhiteIconButton: View {
     }
 }
 
-/// Apple Liquid Glass standard rounded capsule scrubber with refractive Liquid Glass circular ball thumb:
-/// Uses native macOS `.glassEffect` on the track & optical lens ball (graceful blur fallback on macOS 14–15).
+/// Apple Liquid Glass standard rounded capsule scrubber with a pure transparent refractive Liquid Glass ball:
+/// Uses zero opaque white fill on the knob so Apple's native `.glassEffect(.clear.interactive(), in: Circle())`
+/// optically refracts the luminous progress line and album colors straight through the glass sphere!
 struct MinimalWhiteScrubber: View {
     var value: Double
     var range: ClosedRange<Double>
     var restingHeight: CGFloat = 5
     var activeHeight: CGFloat = 7
-    var knobSize: CGFloat = 13
+    var knobSize: CGFloat = 15
     var disabled: Bool = false
     var onDragChanged: (Double) -> Void
     var onDragEnded: (Double) -> Void
@@ -109,33 +110,31 @@ struct MinimalWhiteScrubber: View {
             let normalized = max(0, min(1, (value - range.lowerBound) / span))
             let expanded = (isHovering || isDragging) && !disabled
             let barHeight = expanded ? activeHeight : restingHeight
-            let activeKnob = isDragging ? knobSize + 5 : (isHovering ? knobSize + 2 : knobSize)
+            let activeKnob = isDragging ? knobSize + 6 : (isHovering ? knobSize + 2 : knobSize)
             let usable = max(1, width - knobSize)
             let centerX = knobSize / 2 + normalized * usable
 
             ZStack(alignment: .leading) {
-                // Native Liquid Glass translucent track channel
+                // Clean translucent track so the refractive Liquid Glass ball gleams clearly over it
                 Capsule()
-                    .fill(Color.white.opacity(expanded ? 0.18 : 0.12))
+                    .fill(Color.white.opacity(expanded ? 0.24 : 0.16))
                     .frame(height: barHeight)
-                    .appleLiquidGlass(in: Capsule(), clear: true, interactive: false)
 
-                // Pure white luminous progress fill
+                // Crisp pure-white luminous progress fill
                 Capsule()
-                    .fill(Color.white.opacity(expanded ? 0.98 : 0.90))
+                    .fill(Color.white.opacity(expanded ? 0.98 : 0.92))
                     .frame(width: disabled ? 0 : max(barHeight, centerX), height: barHeight)
 
-                // Authentic Apple Liquid Glass circular ball thumb (refractive clear droplet when dragging!)
+                // Pure transparent native Apple Liquid Glass optical ball (zero opaque fill!)
                 if !disabled {
-                    Circle()
-                        .fill(Color.white.opacity(isDragging ? 0.28 : 0.88))
+                    Color.clear
                         .frame(width: activeKnob, height: activeKnob)
                         .appleLiquidGlass(in: Circle(), clear: true, interactive: true)
-                        .shadow(color: .black.opacity(0.32), radius: isDragging ? 8 : 4, y: 2)
+                        .shadow(color: .black.opacity(0.35), radius: isDragging ? 8 : 4, y: 2)
                         .offset(x: max(0, min(width - activeKnob, centerX - activeKnob / 2)))
                 }
             }
-            .frame(height: 24)
+            .frame(height: 26)
             .contentShape(Rectangle())
             .animation(.spring(response: 0.24, dampingFraction: 0.78), value: expanded)
             .animation(.spring(response: 0.20, dampingFraction: 0.76), value: isDragging)
@@ -158,7 +157,7 @@ struct MinimalWhiteScrubber: View {
                     }
             )
         }
-        .frame(height: 24)
+        .frame(height: 26)
     }
 }
 
@@ -185,9 +184,9 @@ struct PlaybackTimelineScrubberView: View {
             MinimalWhiteScrubber(
                 value: shownTime,
                 range: 0...totalDur,
-                restingHeight: 4,
-                activeHeight: 6,
-                knobSize: 11,
+                restingHeight: 4.5,
+                activeHeight: 6.5,
+                knobSize: 15,
                 disabled: !hasTrack,
                 onDragChanged: { newVal in
                     isScrubbing = true
@@ -325,9 +324,9 @@ struct UnifiedTopHUDView: View {
                         MinimalWhiteScrubber(
                             value: viewModel.volume,
                             range: 0...1,
-                            restingHeight: 3.5,
+                            restingHeight: 4,
                             activeHeight: 5.5,
-                            knobSize: 9.5,
+                            knobSize: 13,
                             onDragChanged: { val in viewModel.volume = val },
                             onDragEnded: { val in viewModel.volume = val }
                         )
@@ -726,13 +725,11 @@ struct ClassicCoverFlowScrollbar: View {
 
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color.white.opacity(0.12))
+                        .fill(Color.white.opacity(0.14))
                         .frame(height: 6)
-                        .appleLiquidGlass(in: Capsule(), clear: true, interactive: false)
 
-                    Capsule()
-                        .fill(Color.white.opacity(isDragging ? 0.45 : 0.78))
-                        .frame(width: thumbWidth, height: isDragging ? 9 : 6.5)
+                    Color.clear
+                        .frame(width: thumbWidth, height: isDragging ? 11 : 8)
                         .appleLiquidGlass(in: Capsule(), clear: true, interactive: true)
                         .offset(x: thumbX)
                 }
